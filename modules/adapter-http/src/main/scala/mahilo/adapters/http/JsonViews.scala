@@ -28,7 +28,8 @@ object JsonViews:
     "name"              -> a.name.value.asJson,
     "kind"              -> a.kind.asJson,
     "short_description" -> a.shortDescription.asJson,
-    "active"            -> a.active.asJson
+    "active"            -> a.active.asJson,
+    "role"              -> a.role.wire.asJson
   )
 
   def metrics(m: MetricsSnapshot): Json = Json.obj(

@@ -17,7 +17,7 @@ final class ObservationService(
 
   def agents: IO[List[AgentStatus]] =
     directory.activeNames.map { active =>
-      directory.specs.map(s => AgentStatus(s.name, s.kind, s.shortDescription, active.contains(s.name)))
+      directory.specs.map(s => AgentStatus(s.name, s.kind, s.shortDescription, active.contains(s.name), s.role))
     }
 
   def messages(q: MessageQuery): IO[List[StoredMessage]]                      = store.query(q)

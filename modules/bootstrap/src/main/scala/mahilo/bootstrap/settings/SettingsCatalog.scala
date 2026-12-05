@@ -1,0 +1,39 @@
+package mahilo.bootstrap.settings
+
+/** Các biến `.env` được phép chỉnh trên giao diện web. `PORT` và `MAHILO_DB` cố ý không có:
+  * đổi chúng lúc đang chạy sẽ làm chính trang web mất kết nối hoặc mất dữ liệu.
+  */
+object SettingsCatalog:
+
+  private val Llm    = "LLM"
+  private val Keys   = "API key"
+  private val Agents = "Agent"
+  private val Other  = "Khác"
+
+  val fields: List[SettingField] = List(
+    SettingField("MAHILO_LLM", "Nhà cung cấp LLM", Llm, SettingKind.Choice,
+      "fake = giả lập theo kịch bản (không key, không mạng). ollama = model chạy trên máy. gemini = gói miễn phí của Google.",
+      List("fake", "ollama", "gemini", "anthropic", "openai", "langchain4j"), "openai"),
+    SettingField("MAHILO_LLM_MODEL", "Model", Llm, SettingKind.Text,
+      "Bỏ trống = mặc định theo nhà cung cấp (qwen2.5:3b, gemini-flash-latest, claude-opus-5-5, gpt-4o-mini)."),
+    SettingField("MAHILO_LLM_BASE_URL", "Base URL", Llm, SettingKind.Text,
+      "Chỉ cần khi đổi địa chỉ mặc định, vd Ollama ở máy khác: http://192.168.1.10:11434/v1"),
+    SettingField("MAHILO_LLM_EFFORT", "Mức suy nghĩ (Claude)", Llm, SettingKind.Choice,
+      "Chỉ dùng với anthropic. Bỏ trống = mặc định của model.", List("", "low", "medium", "high", "xhigh", "max")),
+    SettingField("MAHILO_LLM_FALLBACKS", "Model dự phòng (Claude)", Llm, SettingKind.Choice,
+      "Khi Claude từ chối vì bộ lọc an toàn thì thử lại bằng model dự phòng.", List("true", "false"), "true"),
+    SettingField("ANTHROPIC_API_KEY", "Anthropic API key", Keys, SettingKind.Secret, "Cho anthropic."),
+    SettingField("OPENAI_API_KEY", "OpenAI API key", Keys, SettingKind.Secret, "Cho openai và langchain4j."),
+    SettingField("GEMINI_API_KEY", "Gemini API key", Keys, SettingKind.Secret, "Lấy miễn phí ở https://aistudio.google.com/apikey"),
+    SettingField("MAHILO_EXAMPLE", "Bộ agent", Agents, SettingKind.Choice,
+      "all = tất cả agent mẫu. dispatcher = Dispatcher, Plumber, Mold specialist. team = Sales, Marketing, Product.",
+      List("all", "dispatcher", "team"), "all"),
+    SettingField("MAHILO_ENGINE", "Engine mặc định", Agents, SettingKind.Choice,
+      "Engine cho các agent của bộ dispatcher.", List("native", "langgraph4j"), "native"),
+    SettingField("MAHILO_POLICIES", "Policy bật sẵn", Other, SettingKind.Text, "Vd: anti_loop,message_length"),
+    SettingField("MAHILO_PYDANTICAI_URL", "PydanticAI URL", Other, SettingKind.Text,
+      "Bật engine PydanticAI (service Python), vd http://localhost:8001"),
+    SettingField("MAHILO_SECRET_KEY", "Khoá ký HMAC", Other, SettingKind.Secret, "Bật ký HMAC cho tin giữa các agent.")
+  )
+
+  def byKey(key: String): Option[SettingField] = fields.find(_.key == key)

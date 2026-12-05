@@ -4,7 +4,7 @@ import cats.effect.IO
 import mahilo.application.port.out.AgentEngine
 import mahilo.application.service.{AgentDefinition, CustomTool}
 import mahilo.domain.AgentName
-import mahilo.domain.agent.AgentSpec
+import mahilo.domain.agent.{AgentRole, AgentSpec}
 import mahilo.domain.tool.{ToolParam, ToolSpec}
 
 /** Ví dụ "team of agents": 3 phòng ban, mỗi agent một engine khác nhau.
@@ -43,7 +43,7 @@ object TeamOfAgentsTemplates:
       |If you spot a feature that has been requested or has some interest in public, ask your human if you can ask the product agent about its status.
       |For all other scenarios, only call tools or actions when asked to do so. Don't do everything together, wait for prompts. dont call other tools.""".stripMargin
 
-  val sales: AgentSpec     = AgentSpec(Sales, "sales_agent", salesPrompt, "Sales agent")
+  val sales: AgentSpec     = AgentSpec(Sales, "sales_agent", salesPrompt, "Sales agent", role = AgentRole.Orchestrator)
   val marketing: AgentSpec = AgentSpec(Marketing, "langgraph", marketingPrompt, "Marketing agent")
   val product: AgentSpec   = AgentSpec(Product, "pydantic_ai", productPrompt, "Product agent")
 

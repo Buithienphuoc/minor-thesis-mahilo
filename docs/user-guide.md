@@ -108,6 +108,42 @@ Nếu bạn đang chạy bản `mahilo-scala-src.zip` cũ thì nên clone repo v
 
 ---
 
+## 0c. Giao diện web (thay cho nhiều cửa sổ terminal)
+
+Thay vì mở mỗi agent một cửa sổ PowerShell/terminal chạy CLI, mở trình duyệt vào giao diện web mà server phục vụ sẵn:
+
+```bash
+sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"      # .env: MAHILO_LLM=fake để chạy không cần key
+# rồi mở http://localhost:8000/   (tự chuyển sang /ui/)
+```
+
+![Giao diện web, chế độ song song](web-ui.png)
+
+- **Mỗi agent một tab**, mỗi tab một WebSocket `/ws/{agent}`, y như một terminal chạy `mahilo-connect`. Tab
+  **xanh dương** là agent điều phối (Orchestration: `dispatcher`, `SalesAgent`), tab **xanh lá** là agent chuyên
+  gia (Expert: `plumber`, `mold_specialist`, `ProductAgent`, `MarketingAgent`). Vai trò khai báo ở `AgentSpec.role`.
+- Mặc định (`MAHILO_EXAMPLE=all`) server nạp sẵn **cả hai bộ agent mẫu**, nên mở lên là có 6 tab để thử.
+- Tab có tin mới mà bạn chưa xem sẽ hiện số đếm. Nút **⊞ Song song** xếp mọi agent cạnh nhau để xem chúng nói chuyện.
+- Cột phải **Luồng tin giữa agent** đọc `/messages`: thấy được `dispatcher → plumber`, `SalesAgent → ProductAgent`...
+- Agent chưa kích hoạt có nút **Kích hoạt** (gọi `POST /agents/{name}/activate`).
+- Lỗi gửi qua socket (vd `Error: dispatcher could not reply because the LLM call failed: ...` khi API LLM hết
+  credit hay Ollama chưa chạy) hiện thành khung **màu cam**; kết nối vẫn giữ, gửi tin tiếp được ngay.
+- Mất kết nối thì tự nối lại.
+
+**Settings** (nút ⚙ góc phải): chọn nhà cung cấp LLM, model, base URL, API key, bộ agent, engine, policy... thay
+vì sửa `.env`. Bấm **Lưu & khởi động lại**: lựa chọn được ghi vào `.env.local` và server khởi động lại ngay trong
+cùng tiến trình (vài giây), các tab tự nối lại.
+
+- Thứ tự ưu tiên: **Settings (`.env.local`) > biến môi trường > `.env` > mặc định trong code**. Cột bên phải mỗi
+  dòng cho biết giá trị đang lấy từ đâu; nút **↺** bỏ lựa chọn ở Settings để quay về `.env`.
+- `.env` vẫn là cấu hình mặc định của dự án; `.env.local` nằm trong `.gitignore`. Xoá nó là về lại mặc định.
+- API key không bao giờ được gửi nguyên văn về trình duyệt (chỉ hiện dạng `AIza…1234`), để trống ô key là giữ nguyên.
+- Nếu cấu hình mới không khởi động được (vd chọn `gemini` mà thiếu key), server **tạm chạy bằng `fake`** và hiện
+  dòng báo lỗi màu cam trên đầu trang, để bạn vẫn vào Settings sửa lại được.
+- `PORT` và `MAHILO_DB` cố ý không có trên Settings (đổi lúc đang chạy sẽ làm chính trang web mất kết nối).
+- **Ai được đổi cấu hình:** chỉ trình duyệt/trình gọi trên chính máy chạy server. Từ máy khác thì đặt `MAHILO_ADMIN_TOKEN` và gửi
+  `Authorization: Bearer <token>`. Trang web lạ (Origin khác) không đổi được cấu hình kể cả khi gọi tới localhost.
+
 ## 1. Demo nhanh trong 1 terminal
 
 Mục đích: xem toàn bộ luồng chạy ngay trong một tiến trình, không cần server.
@@ -330,7 +366,7 @@ Tất cả biến môi trường của server:
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `MAHILO_EXAMPLE` | `dispatcher` | bộ agent: `dispatcher` hoặc `team` |
+| `MAHILO_EXAMPLE` | `all` | bộ agent: `all` (tất cả), `dispatcher` hoặc `team` |
 | `MAHILO_LLM` | `openai` | `anthropic` (Claude), `openai`, `langchain4j`, `ollama`, `gemini`, hoặc `fake` / `scripted` (giả lập) |
 | `MAHILO_ENGINE` | `native` | engine mặc định của ví dụ dispatcher: `native` hoặc `langgraph4j` |
 | `OPENAI_API_KEY` | | key cho `openai`/`langchain4j` |

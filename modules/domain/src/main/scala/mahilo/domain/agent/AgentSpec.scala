@@ -14,13 +14,15 @@ import mahilo.domain.AgentName
   * @param description      mô tả dài: chính là phần vai trò trong system prompt
   * @param shortDescription mô tả ngắn: hiện cho agent khác biết agent này làm gì
   * @param canContact       ai được nhắn tới
+  * @param role             điều phối hay chuyên gia (chỉ dùng để hiển thị, không đổi hành vi)
   */
 final case class AgentSpec(
     name: AgentName,
     kind: String,
     description: String,
     shortDescription: String = "",
-    canContact: ContactRule = ContactRule.Everyone
+    canContact: ContactRule = ContactRule.Everyone,
+    role: AgentRole = AgentRole.Expert
 ):
   /** Python: `get_contactable_agents_with_description()`. */
   def contactable(all: List[AgentSpec]): List[AgentSpec] =

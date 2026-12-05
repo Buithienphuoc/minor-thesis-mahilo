@@ -41,9 +41,15 @@ scripts/mahilo-connect.sh --agent-name SalesAgent
 scripts/mahilo-connect.sh --agent-name MarketingAgent
 ```
 
+**Giao diện web** (không cần mở nhiều terminal): chạy server rồi mở http://localhost:8000/. Mỗi agent một tab
+(xanh dương = điều phối, xanh lá = chuyên gia), xem song song, theo dõi tin giữa các agent, và trang **Settings**
+để chọn LLM/model/API key thay cho `.env`. Chi tiết: [user guide, mục 0c](docs/user-guide.md#0c-giao-diện-web-thay-cho-nhiều-cửa-sổ-terminal).
+
+![Giao diện web](docs/web-ui.png)
+
 REST cũng dùng được: `curl -X POST localhost:8000/chat/dispatcher -d 'Toilet nhà tôi bị tắc'`, `curl localhost:8000/messages`.
 
-Biến môi trường (xem `ServerMain.scala` hoặc [mục 4 của user guide](docs/user-guide.md#4-dùng-llm-thật)): `MAHILO_EXAMPLE` = `dispatcher` | `team`; `MAHILO_LLM` = `anthropic` (Claude) | `openai` | `langchain4j` | `ollama` (miễn phí, chạy trên máy) | `gemini` (gói miễn phí) | `fake` hay `scripted` (giả lập); `MAHILO_ENGINE` = `native` | `langgraph4j`; `MAHILO_LLM_MODEL`, `MAHILO_LLM_BASE_URL` (Ollama, vLLM... đều được), `MAHILO_DB`, `MAHILO_SECRET_KEY`, `MAHILO_POLICIES=anti_loop,message_length`, `PORT`, `MAHILO_PYDANTICAI_URL`, `MAHILO_PYDANTICAI_AGENTS`. Có thể ghi tất cả vào file `.env` (mẫu: [`.env.example`](.env.example)).
+Biến môi trường (xem `ServerMain.scala` hoặc [mục 4 của user guide](docs/user-guide.md#4-dùng-llm-thật)): `MAHILO_EXAMPLE` = `all` (mặc định) | `dispatcher` | `team`; `MAHILO_LLM` = `anthropic` (Claude) | `openai` | `langchain4j` | `ollama` (miễn phí, chạy trên máy) | `gemini` (gói miễn phí) | `fake` hay `scripted` (giả lập); `MAHILO_ENGINE` = `native` | `langgraph4j`; `MAHILO_LLM_MODEL`, `MAHILO_LLM_BASE_URL` (Ollama, vLLM... đều được), `MAHILO_DB`, `MAHILO_SECRET_KEY`, `MAHILO_POLICIES=anti_loop,message_length`, `PORT`, `MAHILO_PYDANTICAI_URL`, `MAHILO_PYDANTICAI_AGENTS`. Có thể ghi tất cả vào file `.env` (mẫu: [`.env.example`](.env.example)).
 
 **Không có thẻ thanh toán?** Cài [Ollama](https://ollama.com), chạy `ollama pull qwen2.5:3b`, rồi ghi `MAHILO_LLM=ollama` vào `.env`: không cần key, không tốn tiền. Hoặc `MAHILO_LLM=gemini` với key miễn phí của Google. Xem [user guide, mục 4a](docs/user-guide.md#4a-llm-miễn-phí-không-cần-thẻ).
 
