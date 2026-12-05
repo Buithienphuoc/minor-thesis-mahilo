@@ -21,8 +21,8 @@ Demo dùng một "bộ não" giả lập (`DemoBrain`) thay cho LLM, nên chạy
 Chạy server rồi cho mỗi agent một client, giống bản Python (`run_server.py` + `mahilo connect --agent-name X`):
 
 ```bash
-# terminal 1: server (bỏ MAHILO_LLM=scripted và đặt OPENAI_API_KEY để dùng GPT thật)
-MAHILO_LLM=scripted sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"
+# terminal 1: server (MAHILO_LLM=fake: bộ não giả lập; đổi sang ollama/gemini/anthropic/openai để dùng model thật)
+MAHILO_LLM=fake sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"
 
 # terminal 2, 3: client cho từng agent
 scripts/mahilo-connect.sh --agent-name dispatcher
@@ -43,9 +43,11 @@ scripts/mahilo-connect.sh --agent-name MarketingAgent
 
 REST cũng dùng được: `curl -X POST localhost:8000/chat/dispatcher -d 'Toilet nhà tôi bị tắc'`, `curl localhost:8000/messages`.
 
-Biến môi trường (xem `ServerMain.scala` hoặc [mục 4 của user guide](docs/user-guide.md#4-dùng-llm-thật)): `MAHILO_EXAMPLE` = `dispatcher` | `team`; `MAHILO_LLM` = `anthropic` (Claude) | `openai` | `langchain4j` | `scripted`; `MAHILO_ENGINE` = `native` | `langgraph4j`; `MAHILO_LLM_MODEL`, `MAHILO_LLM_BASE_URL` (Ollama, vLLM... đều được), `MAHILO_DB`, `MAHILO_SECRET_KEY`, `MAHILO_POLICIES=anti_loop,message_length`, `PORT`, `MAHILO_PYDANTICAI_URL`, `MAHILO_PYDANTICAI_AGENTS`. Có thể ghi tất cả vào file `.env` (mẫu: [`.env.example`](.env.example)).
+Biến môi trường (xem `ServerMain.scala` hoặc [mục 4 của user guide](docs/user-guide.md#4-dùng-llm-thật)): `MAHILO_EXAMPLE` = `dispatcher` | `team`; `MAHILO_LLM` = `anthropic` (Claude) | `openai` | `langchain4j` | `ollama` (miễn phí, chạy trên máy) | `gemini` (gói miễn phí) | `fake` hay `scripted` (giả lập); `MAHILO_ENGINE` = `native` | `langgraph4j`; `MAHILO_LLM_MODEL`, `MAHILO_LLM_BASE_URL` (Ollama, vLLM... đều được), `MAHILO_DB`, `MAHILO_SECRET_KEY`, `MAHILO_POLICIES=anti_loop,message_length`, `PORT`, `MAHILO_PYDANTICAI_URL`, `MAHILO_PYDANTICAI_AGENTS`. Có thể ghi tất cả vào file `.env` (mẫu: [`.env.example`](.env.example)).
 
-Dùng **Claude**: `cp .env.example .env`, điền `ANTHROPIC_API_KEY`, rồi chạy `sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"`. Chạy trên Windows: xem [user guide, mục 0b](docs/user-guide.md#0b-chạy-trên-windows-powershell).
+**Không có thẻ thanh toán?** Cài [Ollama](https://ollama.com), chạy `ollama pull qwen2.5:3b`, rồi ghi `MAHILO_LLM=ollama` vào `.env`: không cần key, không tốn tiền. Hoặc `MAHILO_LLM=gemini` với key miễn phí của Google. Xem [user guide, mục 4a](docs/user-guide.md#4a-llm-miễn-phí-không-cần-thẻ).
+
+Dùng **Claude**: `cp .env.example .env`, đặt `MAHILO_LLM=anthropic` và điền `ANTHROPIC_API_KEY`, rồi chạy `sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"`. Chạy trên Windows: xem [user guide, mục 0b](docs/user-guide.md#0b-chạy-trên-windows-powershell).
 
 ## Kiến trúc
 
