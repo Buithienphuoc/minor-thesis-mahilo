@@ -95,11 +95,17 @@ final class MahiloRoutes(mahilo: Mahilo, gateway: WebSocketHumanGateway):
                   outbox.offer(s"Error: ${agent.value} could not process your message: ${e.getMessage}")
               }
             }
-            Stream.fromQueueUnterminated(outbox).map(WebSocketFrame.Text(_)).concurrently(replies)
+            // Ping định kỳ để kết nối của agent ít tin (vd reviewer chỉ nói chuyện với agent khác)
+            // không bị server đóng vì "idle" sau 60 giây; trình duyệt tự trả Pong.
+            val keepAlive = Stream.awakeEvery[IO](MahiloRoutes.PingEvery).as(WebSocketFrame.Ping())
+            Stream.fromQueueUnterminated(outbox).map(WebSocketFrame.Text(_)).merge(keepAlive).concurrently(replies)
           }
       )
 
 object MahiloRoutes:
+  /** Khoảng cách giữa hai lần ping WebSocket; phải nhỏ hơn idle timeout của Ember (mặc định 60 giây). */
+  val PingEvery: scala.concurrent.duration.FiniteDuration = scala.concurrent.duration.DurationInt(20).seconds
+
   /** Câu báo lỗi gửi cho người dùng khi lượt chat hỏng vì LLM. */
   def llmFailure(agent: AgentName, error: String): String =
     s"Error: ${agent.value} could not reply because the LLM call failed: $error"

@@ -9,6 +9,12 @@ object SettingsCatalog:
   private val Keys   = "API key"
   private val Agents = "Agent"
   private val Other  = "Khác"
+  private val DevTeam = "Dev team"
+
+  /** Mỗi thành viên dev team có thể dùng một LLM khác nhau, như mỗi người trong team dùng một AI riêng. */
+  private def devTeamLlm(key: String, label: String, who: String): SettingField =
+    SettingField(key, label, DevTeam, SettingKind.Text,
+      s"$who Dạng provider[:model], vd anthropic, openai:gpt-4o-mini, gemini, ollama:qwen2.5:3b. Bỏ trống = dùng MAHILO_LLM.")
 
   val fields: List[SettingField] = List(
     SettingField("MAHILO_LLM", "Nhà cung cấp LLM", Llm, SettingKind.Choice,
@@ -26,10 +32,15 @@ object SettingsCatalog:
     SettingField("OPENAI_API_KEY", "OpenAI API key", Keys, SettingKind.Secret, "Cho openai và langchain4j."),
     SettingField("GEMINI_API_KEY", "Gemini API key", Keys, SettingKind.Secret, "Lấy miễn phí ở https://aistudio.google.com/apikey"),
     SettingField("MAHILO_EXAMPLE", "Bộ agent", Agents, SettingKind.Choice,
-      "all = tất cả agent mẫu. dispatcher = Dispatcher, Plumber, Mold specialist. team = Sales, Marketing, Product.",
-      List("all", "dispatcher", "team"), "all"),
+      "all = tất cả agent mẫu. dispatcher = Dispatcher, Plumber, Mold specialist. team = Sales, Marketing, Product. " +
+        "devteam = Author viết code, 3 reviewer review tới khi cùng approve.",
+      List("all", "dispatcher", "team", "devteam"), "all"),
     SettingField("MAHILO_ENGINE", "Engine mặc định", Agents, SettingKind.Choice,
       "Engine cho các agent của bộ dispatcher.", List("native", "langgraph4j"), "native"),
+    devTeamLlm("MAHILO_DEVTEAM_AUTHOR_LLM", "LLM của Author", "Tác giả viết code."),
+    devTeamLlm("MAHILO_DEVTEAM_BUGS_LLM", "LLM của BugReviewer", "Reviewer soi bug và tính đúng."),
+    devTeamLlm("MAHILO_DEVTEAM_DESIGN_LLM", "LLM của DesignReviewer", "Reviewer soi clean code và thiết kế."),
+    devTeamLlm("MAHILO_DEVTEAM_SECURITY_LLM", "LLM của SecurityReviewer", "Reviewer soi bảo mật và test."),
     SettingField("MAHILO_POLICIES", "Policy bật sẵn", Other, SettingKind.Text, "Vd: anti_loop,message_length"),
     SettingField("MAHILO_PYDANTICAI_URL", "PydanticAI URL", Other, SettingKind.Text,
       "Bật engine PydanticAI (service Python), vd http://localhost:8001"),

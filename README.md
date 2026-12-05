@@ -11,7 +11,7 @@ Dự án này độc lập hoàn toàn với Health Care demo, không dùng chun
 Cần JDK 17+ và [sbt](https://www.scala-sbt.org/download).
 
 ```bash
-sbt test                                                        # 34 test (thêm 4 test pytest ở engines/pydanticai-engine)
+sbt test                                                        # 60 test (thêm 4 test pytest ở engines/pydanticai-engine)
 sbt "bootstrap/runMain mahilo.bootstrap.DemoMain"               # kịch bản Dispatcher ↔ Plumber trong terminal
 sbt "bootstrap/runMain mahilo.bootstrap.DemoMain --langgraph4j" # như trên, nhưng plumber chạy bằng LangGraph4j
 ```
@@ -41,6 +41,13 @@ scripts/mahilo-connect.sh --agent-name SalesAgent
 scripts/mahilo-connect.sh --agent-name MarketingAgent
 ```
 
+**Dev team review code** (không cần API key): `Author` viết app quản lý sinh viên, `BugReviewer`, `DesignReviewer`,
+`SecurityReviewer` review, Author sửa và gửi lại cho tới khi cả ba approve. Mỗi thành viên có thể dùng một LLM riêng
+(Claude, ChatGPT, Gemini...). Chạy `MAHILO_EXAMPLE=devteam MAHILO_LLM=fake sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"`
+rồi mở http://localhost:8000/ui/?split=1. Chi tiết: [user guide, mục 3b](docs/user-guide.md#3b-dev-team-tác-giả--3-reviewer-review-code).
+
+![Dev team review code](docs/devteam-review.png)
+
 **Giao diện web** (không cần mở nhiều terminal): chạy server rồi mở http://localhost:8000/. Mỗi agent một tab
 (xanh dương = điều phối, xanh lá = chuyên gia), xem song song, theo dõi tin giữa các agent, và trang **Settings**
 để chọn LLM/model/API key thay cho `.env`. Chi tiết: [user guide, mục 0c](docs/user-guide.md#0c-giao-diện-web-thay-cho-nhiều-cửa-sổ-terminal).
@@ -49,7 +56,7 @@ scripts/mahilo-connect.sh --agent-name MarketingAgent
 
 REST cũng dùng được: `curl -X POST localhost:8000/chat/dispatcher -d 'Toilet nhà tôi bị tắc'`, `curl localhost:8000/messages`.
 
-Biến môi trường (xem `ServerMain.scala` hoặc [mục 4 của user guide](docs/user-guide.md#4-dùng-llm-thật)): `MAHILO_EXAMPLE` = `all` (mặc định) | `dispatcher` | `team`; `MAHILO_LLM` = `anthropic` (Claude) | `openai` | `langchain4j` | `ollama` (miễn phí, chạy trên máy) | `gemini` (gói miễn phí) | `fake` hay `scripted` (giả lập); `MAHILO_ENGINE` = `native` | `langgraph4j`; `MAHILO_LLM_MODEL`, `MAHILO_LLM_BASE_URL` (Ollama, vLLM... đều được), `MAHILO_DB`, `MAHILO_SECRET_KEY`, `MAHILO_POLICIES=anti_loop,message_length`, `PORT`, `MAHILO_PYDANTICAI_URL`, `MAHILO_PYDANTICAI_AGENTS`. Có thể ghi tất cả vào file `.env` (mẫu: [`.env.example`](.env.example)).
+Biến môi trường (xem `ServerMain.scala` hoặc [mục 4 của user guide](docs/user-guide.md#4-dùng-llm-thật)): `MAHILO_EXAMPLE` = `all` (mặc định) | `dispatcher` | `team` | `devteam`; `MAHILO_LLM` = `anthropic` (Claude) | `openai` | `langchain4j` | `ollama` (miễn phí, chạy trên máy) | `gemini` (gói miễn phí) | `fake` hay `scripted` (giả lập); `MAHILO_ENGINE` = `native` | `langgraph4j`; `MAHILO_LLM_MODEL`, `MAHILO_LLM_BASE_URL` (Ollama, vLLM... đều được), `MAHILO_DB`, `MAHILO_SECRET_KEY`, `MAHILO_POLICIES=anti_loop,message_length`, `PORT`, `MAHILO_PYDANTICAI_URL`, `MAHILO_PYDANTICAI_AGENTS`. Có thể ghi tất cả vào file `.env` (mẫu: [`.env.example`](.env.example)).
 
 **Không có thẻ thanh toán?** Cài [Ollama](https://ollama.com), chạy `ollama pull qwen2.5:3b`, rồi ghi `MAHILO_LLM=ollama` vào `.env`: không cần key, không tốn tiền. Hoặc `MAHILO_LLM=gemini` với key miễn phí của Google. Xem [user guide, mục 4a](docs/user-guide.md#4a-llm-miễn-phí-không-cần-thẻ).
 

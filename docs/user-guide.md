@@ -8,6 +8,7 @@ Tài liệu này đi từng bước cho từng tình huống sử dụng. Mọi 
 | 1 | [Demo nhanh trong 1 terminal](#1-demo-nhanh-trong-1-terminal) | Không |
 | 2 | [Ví dụ Dispatcher ↔ Plumber: server + client cho từng agent](#2-ví-dụ-dispatcher--plumber-server--client-cho-từng-agent) | Không |
 | 3 | [Ví dụ Team of Agents: 3 agent, 3 engine (native, LangGraph4j, PydanticAI)](#3-ví-dụ-team-of-agents-3-agent-3-engine) | Không |
+| 3b | [Dev team: 1 tác giả + 3 reviewer review code tới khi cùng approve](#3b-dev-team-tác-giả--3-reviewer-review-code) | Không |
 | 4 | [Dùng LLM thật: Claude, OpenAI, Ollama, LangChain4j](#4-dùng-llm-thật) | Có (trừ Ollama) |
 | 4a | [LLM miễn phí, không cần thẻ: fake, Ollama, Gemini](#4a-llm-miễn-phí-không-cần-thẻ) | Không (Gemini: key miễn phí) |
 | 5 | [Gọi bằng REST thay cho CLI](#5-gọi-bằng-rest-thay-cho-cli) | |
@@ -314,6 +315,67 @@ curl -s localhost:8000/messages | python3 -m json.tool
 Bạn sẽ thấy 4 tin, tất cả `processed`: Sales→Product, Product→Sales, Marketing→Sales, Sales→Marketing.
 
 > Với `MAHILO_LLM=scripted`, các câu trả lời đến từ `TeamBrain.scala` (bộ não theo kịch bản). Nó nhận diện các từ khoá như "cuộc gọi"/"call", "product", "insight". Muốn trò chuyện tự do thì dùng LLM thật (mục 4): prompt của từng agent được giữ nguyên từ bản Python.
+
+---
+
+## 3b. Dev team: tác giả + 3 reviewer review code
+
+Tình huống thật: mỗi người trong team code cùng một AI khác nhau (Claude, ChatGPT, Gemini). Code AI viết vẫn phải
+qua review của đồng đội, và vòng "push PR → chờ comment → tải review về cho AI đọc → sửa → push lại" tốn rất nhiều
+thao tác tay. Bộ agent `devteam` để các agent tự làm vòng đó qua Mahilo:
+
+| Agent | Vai trò | Soi gì | Biến chọn LLM riêng |
+|-------|---------|--------|---------------------|
+| `Author` (xanh dương) | tác giả | viết code, sửa theo review | `MAHILO_DEVTEAM_AUTHOR_LLM` |
+| `BugReviewer` (xanh lá) | reviewer | bug, edge case (rỗng, NaN), rò rỉ tài nguyên, giá trị trả về sai | `MAHILO_DEVTEAM_BUGS_LLM` |
+| `DesignReviewer` (xanh lá) | reviewer | clean code: đặt tên, một trách nhiệm, bất biến, mỗi type một file | `MAHILO_DEVTEAM_DESIGN_LLM` |
+| `SecurityReviewer` (xanh lá) | reviewer | SQL injection, validate input, test cho đường rủi ro | `MAHILO_DEVTEAM_SECURITY_LLM` |
+
+```
+người dùng ─► Author ─submit_code─► [bảng review: v1]
+              Author ─chat_with_agent─► BugReviewer, DesignReviewer, SecurityReviewer
+reviewer ─get_code─► đọc v1 ─post_review─► APPROVE / REQUEST_CHANGES ─chat_with_agent─► Author
+Author ─review_status─► còn chờ ai? ai yêu cầu sửa?
+       ├─ có người yêu cầu sửa ─► sửa hết ─submit_code v2─► nhờ cả ba review lại ... (lặp)
+       └─ cả ba approve       ─► contact_human: "xong, sẵn sàng merge"
+```
+
+**Chạy (không cần API key):**
+
+```bash
+MAHILO_EXAMPLE=devteam MAHILO_LLM=fake sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"
+# mở http://localhost:8000/ui/?split=1  (4 tab xem song song)
+```
+
+Nhắn vào tab **Author**: `Viết app quản lý sinh viên rồi nhờ team review`. Bảng **Code review** ở cột phải hiện từng
+phiên bản (v1, v2, v3) và kết luận của từng reviewer (✓ approve, ✗ yêu cầu sửa); bấm **Xem code & review** để đọc code
+và comment của mỗi phiên bản. Tin giữa các agent hiện ngay trong tab của người gửi (→) và người nhận (←).
+
+Với LLM giả lập (`DevTeamScript.scala`), kịch bản đi qua 3 phiên bản:
+
+| Bản | Lỗi | BugReviewer | DesignReviewer | SecurityReviewer |
+|-----|-----|:---:|:---:|:---:|
+| v1 | SQL ghép chuỗi (injection), `top(n)` sắp tăng dần, NaN khi bảng rỗng, không đóng Statement, `println`, `var` + `:+` | ✗ | ✗ | ✗ |
+| v2 | sửa gần hết nhưng `delete()` viết `executeUpdate() > 1` (luôn false), validate bằng `require`, sort cả bảng trong RAM | ✗ | ✗ | ✓ (góp ý: escape `%` trong LIKE) |
+| v3 | `== 1`, `Either`, `ORDER BY ... LIMIT`, escape LIKE, thêm test | ✓ | ✓ | ✓ |
+
+Mỗi lượt giả lập "suy nghĩ" 1,2 giây để kịp theo dõi trên giao diện; đổi bằng `MAHILO_DEVTEAM_FAKE_DELAY_MS` (0 = chạy ngay).
+
+**Mỗi thành viên một LLM.** Đặt trong `.env` hoặc trang Settings (nhóm *Dev team*), dạng `provider[:model]`; bỏ trống
+thì dùng `MAHILO_LLM`:
+
+```bash
+MAHILO_EXAMPLE=devteam
+MAHILO_LLM=gemini                           # mặc định cho ai không đặt riêng
+MAHILO_DEVTEAM_AUTHOR_LLM=anthropic         # tác giả dùng Claude
+MAHILO_DEVTEAM_BUGS_LLM=openai:gpt-4o-mini  # BugReviewer dùng ChatGPT
+MAHILO_DEVTEAM_DESIGN_LLM=gemini            # DesignReviewer dùng Gemini
+MAHILO_DEVTEAM_SECURITY_LLM=ollama:qwen2.5:7b
+```
+
+Mỗi provider cần key của nó (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`). Tab của từng agent ghi LLM nó
+đang dùng. Với LLM thật, code và review do model viết thật; bảng review và các tool (`submit_code`, `review_status`,
+`get_code`, `post_review`) giữ nguyên. Xem nhanh trạng thái bằng REST: `curl -s localhost:8000/api/devteam/review`.
 
 ---
 

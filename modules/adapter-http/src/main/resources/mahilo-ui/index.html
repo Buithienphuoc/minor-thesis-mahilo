@@ -30,9 +30,17 @@
   <main class="layout">
     <nav class="tabs" id="tabs" aria-label="Agent"></nav>
     <section class="panels" id="panels"></section>
-    <aside class="traffic">
-      <h2>Luồng tin giữa agent</h2>
-      <ol id="traffic"></ol>
+    <aside class="side">
+      <section class="review hidden" id="review" aria-live="polite">
+        <h2>Code review <span class="r-status" id="review-status"></span></h2>
+        <div class="r-author" id="review-author"></div>
+        <table class="r-grid" id="review-grid"></table>
+        <button class="btn small" id="review-open" type="button">Xem code &amp; review</button>
+      </section>
+      <section class="traffic">
+        <h2>Luồng tin giữa agent</h2>
+        <ol id="traffic"></ol>
+      </section>
     </aside>
   </main>
 
@@ -49,6 +57,21 @@
         <span class="hint" id="settings-msg"></span>
         <button class="btn" id="settings-save">Lưu &amp; khởi động lại</button>
       </footer>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="code-modal" role="dialog" aria-modal="true" aria-labelledby="code-title">
+    <div class="modal-box wide">
+      <header>
+        <h2 id="code-title">Code &amp; review</h2>
+        <nav class="v-tabs" id="code-versions" aria-label="Phiên bản"></nav>
+        <button class="btn ghost" id="code-close" aria-label="Đóng">✕</button>
+      </header>
+      <p class="hint" id="code-changes"></p>
+      <div class="code-body">
+        <pre class="code" id="code-text"></pre>
+        <ol class="reviews" id="code-reviews"></ol>
+      </div>
     </div>
   </div>
 
