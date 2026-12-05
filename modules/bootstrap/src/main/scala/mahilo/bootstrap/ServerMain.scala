@@ -39,6 +39,7 @@ import mahilo.domain.AgentName
   *   MAHILO_SECRET_KEY   bật ký HMAC cho phong bì
   *   MAHILO_POLICIES     danh sách policy chuẩn cần bật, vd "anti_loop,message_length"
   *   PORT                mặc định 8000
+  *   MAHILO_ADMIN_TOKEN  cho phép đổi cấu hình qua /api/settings từ máy khác (mặc định chỉ từ chính máy chạy server)
   *
   *   MAHILO_PYDANTICAI_URL    bật engine PydanticAI (service Python), vd http://localhost:8001
   *   MAHILO_PYDANTICAI_AGENTS agent nào dùng engine đó; mặc định "plumber" (dispatcher) / "ProductAgent" (team)
@@ -193,7 +194,7 @@ object ServerMain extends IOApp:
                        .foldLeft(IO.unit)((io, p) => io *> mahilo.admin.enablePolicy(p))
                    )
       running    = RunningSetup(example, provider, if scripted then "" else model, safeMode, startedAt)
-      settings   = SettingsRoutes(settingsStore, running, restart)
+      settings   = SettingsRoutes(settingsStore, running, restart, env("MAHILO_ADMIN_TOKEN"))
       server    <- HttpServer.resource(mahilo, gateway, "0.0.0.0", port,
                      extraRoutes = RemoteEngineRoutes(registry).routes <+> settings.routes)
       _         <- Resource.eval(IO.println(

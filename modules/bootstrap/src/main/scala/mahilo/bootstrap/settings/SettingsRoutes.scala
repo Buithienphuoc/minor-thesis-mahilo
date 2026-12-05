@@ -16,9 +16,15 @@ import org.http4s.dsl.io.*
   *   POST /api/settings/restart  khởi động lại server trong cùng tiến trình để áp dụng cấu hình mới
   *
   * Nằm ở `bootstrap` vì chỉ composition root mới biết cấu hình lắp ráp adapter ra sao.
-  * API key không bao giờ được trả về nguyên văn, và không được ghi ra log.
+  * API key không bao giờ được trả về nguyên văn, và không được ghi ra log. Chỉ máy chạy server
+  * (hoặc ai có `MAHILO_ADMIN_TOKEN`) mới đổi được cấu hình: xem `SettingsAccess`.
   */
-final class SettingsRoutes(store: SettingsStore, running: RunningSetup, restart: IO[Unit]):
+final class SettingsRoutes(store: SettingsStore, running: RunningSetup, restart: IO[Unit], adminToken: Option[String] = None):
+
+  /** Chỉ chạy `action` khi người gọi được phép đổi cấu hình (xem `SettingsAccess`). */
+  private def guarded(req: Request[IO])(action: IO[Response[IO]]): IO[Response[IO]] =
+    SettingsAccess.check(req, adminToken).fold(action)(reason => Forbidden(Json.obj("error" -> reason.asJson)))
+
 
   private def view(ui: Map[String, String]): Json =
     Json.obj(
@@ -56,7 +62,11 @@ final class SettingsRoutes(store: SettingsStore, running: RunningSetup, restart:
         case (Right(acc), (k, v)) =>
           if SettingsCatalog.byKey(k).isEmpty then Left(s"Không chỉnh được biến '$k' từ giao diện web")
           else if v.isNull then Right(acc.updated(k, None))
-          else v.asString.toRight(s"Giá trị của $k phải là chuỗi hoặc null").map(s => acc.updated(k, Some(s.trim)))
+          else v.asString.toRight(s"Giá trị của $k phải là chuỗi hoặc null").flatMap { s =>
+            // Xuống dòng sẽ chèn thêm biến khác vào .env.local, lọt qua danh mục cho phép.
+            if s.exists(_.isControl) then Left(s"Giá trị của $k không được chứa ký tự điều khiển (xuống dòng, tab...)")
+            else Right(acc.updated(k, Some(s.trim)))
+          }
       }
     }
 
@@ -64,7 +74,7 @@ final class SettingsRoutes(store: SettingsStore, running: RunningSetup, restart:
     case GET -> Root / "api" / "settings" =>
       store.current.flatMap(ui => Ok(view(ui)))
 
-    case req @ PUT -> Root / "api" / "settings" =>
+    case req @ PUT -> Root / "api" / "settings" => guarded(req) {
       req.as[Json].attempt.flatMap {
         case Left(_) => BadRequest(Json.obj("error" -> "Body không phải JSON".asJson))
         case Right(body) =>
@@ -72,8 +82,10 @@ final class SettingsRoutes(store: SettingsStore, running: RunningSetup, restart:
             case Left(err)      => BadRequest(Json.obj("error" -> err.asJson))
             case Right(changes) => store.update(changes) *> store.current.flatMap(ui => Ok(view(ui)))
       }
+    }
 
-    case POST -> Root / "api" / "settings" / "restart" =>
+    case req @ POST -> Root / "api" / "settings" / "restart" => guarded(req) {
       // Trả lời trước, khởi động lại sau một nhịp để câu trả lời kịp tới trình duyệt.
       (IO.sleep(300.millis) *> restart).start *> Accepted(Json.obj("restarting" -> true.asJson))
+    }
   }

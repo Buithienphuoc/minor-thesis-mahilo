@@ -141,6 +141,8 @@ cùng tiến trình (vài giây), các tab tự nối lại.
 - Nếu cấu hình mới không khởi động được (vd chọn `gemini` mà thiếu key), server **tạm chạy bằng `fake`** và hiện
   dòng báo lỗi màu cam trên đầu trang, để bạn vẫn vào Settings sửa lại được.
 - `PORT` và `MAHILO_DB` cố ý không có trên Settings (đổi lúc đang chạy sẽ làm chính trang web mất kết nối).
+- **Ai được đổi cấu hình:** chỉ trình duyệt/trình gọi trên chính máy chạy server. Từ máy khác thì đặt `MAHILO_ADMIN_TOKEN` và gửi
+  `Authorization: Bearer <token>`. Trang web lạ (Origin khác) không đổi được cấu hình kể cả khi gọi tới localhost.
 
 ## 1. Demo nhanh trong 1 terminal
 

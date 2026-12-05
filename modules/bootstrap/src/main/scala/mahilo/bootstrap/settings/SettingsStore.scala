@@ -56,4 +56,6 @@ object SettingsStore:
       "# Do trang Settings của giao diện web Mahilo tạo ra. Ghi đè lên .env và biến môi trường.",
       "# Xoá file này để quay về cấu hình mặc định trong .env. KHÔNG commit (có thể chứa API key)."
     )
-    (header ++ values.toList.sortBy(_._1).map((k, v) => s"$k=\"${v.replace("\"", "")}\"")).mkString("", "\n", "\n")
+    // Bỏ nháy kép và ký tự điều khiển: một dấu xuống dòng sẽ thành một biến mới khi đọc lại.
+    def clean(v: String) = v.filterNot(c => c == '"' || c.isControl)
+    (header ++ values.toList.sortBy(_._1).map((k, v) => s"$k=\"${clean(v)}\"")).mkString("", "\n", "\n")

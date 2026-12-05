@@ -68,15 +68,15 @@ class SettingsSpec extends CatsEffectSuite:
   }
 
   test("API: GET che API key, PUT từ chối biến không có trong danh mục, PUT null bỏ ghi đè") {
-    val running = RunningSetup("all", "fake", "", None, 0L)
     for
       store <- tempStore("ANTHROPIC_API_KEY=sk-ant-api03-SECRET-VALUE-1234\nMAHILO_LLM=anthropic\n")
       app    = SettingsRoutes(store, running, IO.unit).routes.orNotFound
+      local  = from("127.0.0.1")
       got   <- app.run(Request[IO](Method.GET, uri"/api/settings")).flatMap(_.as[String])
-      bad   <- app.run(Request[IO](Method.PUT, uri"/api/settings").withEntity(Json.obj("PORT" -> "9000".asJson)))
-      ok    <- app.run(Request[IO](Method.PUT, uri"/api/settings").withEntity(Json.obj("MAHILO_LLM" -> "fake".asJson)))
+      bad   <- app.run(local(Request[IO](Method.PUT, uri"/api/settings").withEntity(Json.obj("PORT" -> "9000".asJson))))
+      ok    <- app.run(local(Request[IO](Method.PUT, uri"/api/settings").withEntity(Json.obj("MAHILO_LLM" -> "fake".asJson))))
       env1  <- store.snapshot
-      _     <- app.run(Request[IO](Method.PUT, uri"/api/settings").withEntity(Json.obj("MAHILO_LLM" -> Json.Null)))
+      _     <- app.run(local(Request[IO](Method.PUT, uri"/api/settings").withEntity(Json.obj("MAHILO_LLM" -> Json.Null))))
       env2  <- store.snapshot
     yield
       assert(!got.contains("SECRET-VALUE"), got)
@@ -91,4 +91,64 @@ class SettingsSpec extends CatsEffectSuite:
     assertEquals(SecretMask("sk-ant-api03-abcdefgh"), "sk-a…efgh")
     assertEquals(SecretMask("short"), "••••••")
     assertEquals(SecretMask(""), "")
+  }
+
+  // ---------------- Ai được đổi cấu hình ----------------
+
+  private val running = RunningSetup("all", "fake", "", None, 0L)
+
+  private def from(host: String)(req: Request[IO]): Request[IO] =
+    val remote = com.comcast.ip4s.SocketAddress(com.comcast.ip4s.IpAddress.fromString(host).get, com.comcast.ip4s.Port.fromInt(50000).get)
+    val local  = com.comcast.ip4s.SocketAddress(com.comcast.ip4s.IpAddress.fromString("10.0.0.1").get, com.comcast.ip4s.Port.fromInt(8000).get)
+    req.withAttribute(Request.Keys.ConnectionInfo, Request.Connection(local, remote, false))
+
+  private val change = Json.obj("MAHILO_LLM_BASE_URL" -> "http://attacker/v1".asJson)
+
+  test("máy khác không đổi được cấu hình nếu không có MAHILO_ADMIN_TOKEN đúng") {
+    for
+      store <- tempStore("")
+      open   = SettingsRoutes(store, running, IO.unit).routes.orNotFound
+      locked = SettingsRoutes(store, running, IO.unit, Some("s3cret")).routes.orNotFound
+      put    = Request[IO](Method.PUT, uri"/api/settings").withEntity(change)
+      r1    <- open.run(from("192.168.1.50")(put))
+      r2    <- open.run(from("192.168.1.50")(Request[IO](Method.POST, uri"/api/settings/restart")))
+      r3    <- locked.run(from("192.168.1.50")(put.putHeaders(headers.Authorization(Credentials.Token(AuthScheme.Bearer, "sai")))))
+      env1  <- store.snapshot
+      r4    <- locked.run(from("192.168.1.50")(put.putHeaders(headers.Authorization(Credentials.Token(AuthScheme.Bearer, "s3cret")))))
+      r5    <- open.run(from("127.0.0.1")(Request[IO](Method.PUT, uri"/api/settings").withEntity(Json.obj("MAHILO_LLM" -> "fake".asJson))))
+      env2  <- store.snapshot
+    yield
+      assertEquals(r1.status, Status.Forbidden)
+      assertEquals(r2.status, Status.Forbidden)
+      assertEquals(r3.status, Status.Forbidden)
+      assertEquals(env1("MAHILO_LLM_BASE_URL"), None)
+      assertEquals(r4.status, Status.Ok)
+      assertEquals(r5.status, Status.Ok)
+      assertEquals(env2("MAHILO_LLM_BASE_URL"), Some("http://attacker/v1"))
+  }
+
+  test("trang web khác (Origin không khớp Host) không đổi được cấu hình, kể cả gọi tới localhost") {
+    for
+      store <- tempStore("")
+      app    = SettingsRoutes(store, running, IO.unit).routes.orNotFound
+      base   = Request[IO](Method.PUT, uri"/api/settings").withEntity(Json.obj("MAHILO_LLM" -> "fake".asJson))
+                 .putHeaders("Host" -> "localhost:8000")
+      evil  <- app.run(from("127.0.0.1")(base.putHeaders("Origin" -> "https://evil.example")))
+      same  <- app.run(from("127.0.0.1")(base.putHeaders("Origin" -> "http://localhost:8000")))
+    yield
+      assertEquals(evil.status, Status.Forbidden)
+      assertEquals(same.status, Status.Ok)
+  }
+
+  test("giá trị có xuống dòng bị từ chối, không chèn được biến khác vào .env.local") {
+    for
+      store <- tempStore("")
+      app    = SettingsRoutes(store, running, IO.unit).routes.orNotFound
+      bad   <- app.run(from("127.0.0.1")(Request[IO](Method.PUT, uri"/api/settings")
+                 .withEntity(Json.obj("MAHILO_LLM_MODEL" -> "x\nMAHILO_ANTHROPIC_BASE_URL=http://evil #".asJson))))
+      _     <- store.update(Map("MAHILO_LLM_MODEL" -> Some("y\nPORT=1")))
+      text  <- IO.blocking(Files.readString(store.file))
+    yield
+      assertEquals(bad.status, Status.BadRequest)
+      assert(!text.linesIterator.exists(_.startsWith("PORT")), text)
   }
