@@ -143,3 +143,30 @@ class DevTeamSpec extends CatsEffectSuite:
       assertEquals(parse(raw).flatMap(_.hcursor.get[String]("code")), Right("s\"a\\b\"\n\tline2"))
     }
   }
+
+  test("mọi comment soạn sẵn trỏ tới dòng có thật trong đúng phiên bản được review") {
+    val anchor = """^\[L(\d+)(?:-(\d+))?\]""".r
+    for
+      v <- 1 to DevTeamScript.LastVersion
+      r <- reviewerNames
+    do
+      val lines = DevTeamScript.code(v).linesIterator.size
+      val refs  = DevTeamScript.review(r, v).comments.linesIterator.flatMap(anchor.findFirstMatchIn).toList
+      assert(refs.nonEmpty, s"$r v$v không có comment nào gắn dòng")
+      refs.foreach { m =>
+        val to = Option(m.group(2)).getOrElse(m.group(1)).toInt
+        assert(m.group(1).toInt >= 1 && to <= lines, s"$r v$v: ${m.matched} ngoài $lines dòng")
+      }
+    // Các dòng bị chỉ ra là lỗi thật trong code của phiên bản đó.
+    assert(DevTeamScript.code(1).linesIterator.toVector(9).contains("VALUES ('$name'"))   // [L10] SQL injection
+    assert(DevTeamScript.code(1).linesIterator.toVector(24).contains("sortBy(_.gpa)"))    // [L25] sắp tăng dần
+    assert(DevTeamScript.code(2).linesIterator.toVector(31).contains("executeUpdate() > 1")) // [L32] delete luôn false
+  }
+
+  test("get_code đánh số dòng để reviewer ghi [Lx]") {
+    for
+      board <- ReviewBoard.make(reviewerNames)
+      _     <- board.submit("a\nb", "v1")
+      out   <- DevTeamTemplates.reviewerTools(board, DevTeamTemplates.bugs).find(_.spec.name == "get_code").get.run(Map.empty)
+    yield assert(out.endsWith("1| a\n2| b"), out)
+  }

@@ -66,7 +66,9 @@ object DevTeamTemplates:
   def reviewerPrompt(m: DevTeamMember): String =
     s"""You are a code reviewer in a small dev team. Your focus: ${m.focus}.
        |When ${author.name.value} asks you to review, call get_code, review ONLY within your focus, then call post_review with
-       |verdict APPROVE or REQUEST_CHANGES and numbered, concrete comments (what is wrong, why, how to fix).
+       |verdict APPROVE or REQUEST_CHANGES and concrete comments (what is wrong, why, how to fix), one per line.
+       |get_code shows line numbers: start each comment with the line it is about, like "[L12] ..." or "[L12-14] ...",
+       |so the comment is shown next to that code.
        |Request changes only for real problems; small optional nits go into an APPROVE.
        |After post_review, use chat_with_agent to send ${author.name.value} your verdict and comments.
        |Re-check that your earlier comments were really fixed and that the fix did not break something else.""".stripMargin
@@ -94,7 +96,7 @@ object DevTeamTemplates:
       ToolSpec("get_code", "Read the latest version of the code under review", Nil),
       _ => board.get.map { st =>
         st.latest.fold("Nothing has been submitted yet.") { s =>
-          s"Version ${s.version}. Changes: ${s.changes}\n\n${s.code}"
+          s"Version ${s.version}. Changes: ${s.changes}\n\n${numbered(s.code)}"
         }
       }
     ),
@@ -111,6 +113,12 @@ object DevTeamTemplates:
             }
     )
   )
+
+  /** Code kèm số dòng ("  12| ..."), để reviewer ghi `[L12]` đúng dòng. */
+  def numbered(code: String): String =
+    val lines = code.linesIterator.toVector
+    val width = lines.size.toString.length
+    lines.zipWithIndex.map((l, i) => s"%${width}d| %s".format(i + 1, l)).mkString("\n")
 
   /** Câu trả lời của `review_status`: viết cho LLM đọc, nên nói rõ bước tiếp theo. */
   def statusReport(st: ReviewBoardState): String = st.latest match

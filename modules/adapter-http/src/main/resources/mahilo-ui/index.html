@@ -20,6 +20,7 @@
       <span class="pill" id="llm-pill">LLM: –</span>
     </div>
     <div class="actions">
+      <button class="btn ghost hidden" id="pr-btn" title="Code của từng phiên bản và comment của reviewer">⟨/⟩ Code review</button>
       <button class="btn ghost" id="layout-btn" title="Xem một tab hoặc nhiều tab cạnh nhau">⊞ Song song</button>
       <button class="btn ghost" id="settings-btn">⚙ Settings</button>
     </div>
@@ -30,6 +31,22 @@
   <main class="layout">
     <nav class="tabs" id="tabs" aria-label="Agent"></nav>
     <section class="panels" id="panels"></section>
+    <section class="prview hidden" id="prview" aria-label="Code review">
+      <header class="pr-head">
+        <div class="pr-title">
+          <span class="role">Pull request</span>
+          <h2 id="pr-title">StudentApp</h2>
+          <nav class="v-tabs" id="pr-versions" aria-label="Phiên bản"></nav>
+        </div>
+        <div class="pr-actions">
+          <button class="btn ghost small" id="pr-mode" type="button">Diff với bản trước</button>
+          <button class="btn ghost small" id="pr-close" type="button">← Về chat</button>
+        </div>
+      </header>
+      <p class="pr-changes" id="pr-changes"></p>
+      <ol class="pr-general" id="pr-general"></ol>
+      <div class="pr-code" id="pr-code"></div>
+    </section>
     <aside class="side">
       <section class="review hidden" id="review" aria-live="polite">
         <h2>Code review <span class="r-status" id="review-status"></span></h2>
@@ -57,21 +74,6 @@
         <span class="hint" id="settings-msg"></span>
         <button class="btn" id="settings-save">Lưu &amp; khởi động lại</button>
       </footer>
-    </div>
-  </div>
-
-  <div class="modal hidden" id="code-modal" role="dialog" aria-modal="true" aria-labelledby="code-title">
-    <div class="modal-box wide">
-      <header>
-        <h2 id="code-title">Code &amp; review</h2>
-        <nav class="v-tabs" id="code-versions" aria-label="Phiên bản"></nav>
-        <button class="btn ghost" id="code-close" aria-label="Đóng">✕</button>
-      </header>
-      <p class="hint" id="code-changes"></p>
-      <div class="code-body">
-        <pre class="code" id="code-text"></pre>
-        <ol class="reviews" id="code-reviews"></ol>
-      </div>
     </div>
   </div>
 

@@ -347,9 +347,14 @@ MAHILO_EXAMPLE=devteam MAHILO_LLM=fake sbt "bootstrap/runMain mahilo.bootstrap.S
 # mở http://localhost:8000/ui/?split=1  (4 tab xem song song)
 ```
 
-Nhắn vào tab **Author**: `Viết app quản lý sinh viên rồi nhờ team review`. Bảng **Code review** ở cột phải hiện từng
-phiên bản (v1, v2, v3) và kết luận của từng reviewer (✓ approve, ✗ yêu cầu sửa); bấm **Xem code & review** để đọc code
-và comment của mỗi phiên bản. Tin giữa các agent hiện ngay trong tab của người gửi (→) và người nhận (←).
+Nhắn vào tab **Author**: `Viết app quản lý sinh viên rồi nhờ team review`. Mỗi lần Author viết xong một phiên bản
+(`submit_code`), tab Author hiện tin "📝 Đã viết StudentApp vN", bấm vào để mở **PR view** (hoặc nút **⟨/⟩ Code review**
+trên thanh trên cùng). PR view giống tab "Files changed" của GitHub: code có số dòng, diff với bản trước (đỏ = xoá,
+xanh = thêm, nút **Xem toàn bộ code** để xem cả file), và comment của reviewer hiện ngay dưới dòng nó nói tới. Reviewer
+đọc code qua `get_code` (có số dòng) và bắt đầu mỗi comment bằng `[L12]` hay `[L12-14]` để gắn vào dòng đó.
+
+Bảng **Code review** ở cột phải hiện kết luận của từng reviewer theo từng phiên bản (✓ approve, ✗ yêu cầu sửa). Tin giữa
+các agent hiện ngay trong tab của người gửi (→) và người nhận (←).
 
 Với LLM giả lập (`DevTeamScript.scala`), kịch bản đi qua 3 phiên bản:
 

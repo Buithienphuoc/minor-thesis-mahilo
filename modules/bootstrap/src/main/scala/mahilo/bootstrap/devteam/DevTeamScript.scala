@@ -9,7 +9,8 @@ package mahilo.bootstrap.devteam
   *       → BugReviewer, DesignReviewer REQUEST_CHANGES; SecurityReviewer APPROVE (kèm một góp ý nhỏ)
   *   v3  sửa nốt, thêm test cho delete và cho LIKE  → cả ba APPROVE
   *
-  * Code là dữ liệu của kịch bản (một chuỗi), không được biên dịch cùng dự án.
+  * Code là dữ liệu của kịch bản (một chuỗi), không được biên dịch cùng dự án. Mỗi dòng comment bắt đầu bằng
+  * `[L12]` hoặc `[L12-14]` để giao diện web gắn nó vào đúng dòng code của phiên bản được review.
   */
 object DevTeamScript:
 
@@ -67,7 +68,7 @@ object DevTeamScript:
       |  def delete(id: Int) =
       |    conn.createStatement().executeUpdate("DELETE FROM students WHERE id = " + id)
       |    println("deleted student " + id)
-      |""".stripMargin
+      |""".stripMargin.stripTrailing
 
   private val v2 =
     """// ===== Student.scala =====
@@ -126,7 +127,7 @@ object DevTeamScript:
       |    List(2.0, 3.9, 3.1).foreach(g => repo.add(s"s$g", "a@b.c", g))
       |    assertEquals(repo.top(2).map(_.gpa), List(3.9, 3.1))
       |  }
-      |""".stripMargin
+      |""".stripMargin.stripTrailing
 
   private val v3 =
     """// ===== Student.scala =====
@@ -212,7 +213,7 @@ object DevTeamScript:
       |    repo.add("An", "an@b.co", 3.0)
       |    assertEquals(repo.search("%"), Nil)
       |  }
-      |""".stripMargin
+      |""".stripMargin.stripTrailing
 
   private val versions: Vector[(String, String)] = Vector(
     v1 -> "Bản đầu tiên: thêm, tìm theo tên, xoá, GPA trung bình, top N.",
@@ -233,36 +234,42 @@ object DevTeamScript:
 
   private val reviews: Map[(String, Int), Review] = Map(
     (Bugs, 1) -> Review(Bugs, RequestChanges,
-      """1. top(n): sortBy(_.gpa) sắp TĂNG dần nên trả về n sinh viên điểm THẤP nhất. Cần sắp giảm dần.
-        |2. averageGpa(): bảng rỗng thì 0.0 / 0 = NaN, màn hình sẽ in "NaN". Trả Option[Double].
-        |3. Statement và ResultSet không bao giờ được close: chạy lâu sẽ cạn cursor/connection.
-        |4. delete(): không cho caller biết có xoá được gì không (id không tồn tại vẫn in "deleted").""".stripMargin),
+      """[L25] top(n): sortBy(_.gpa) sắp TĂNG dần nên trả về n sinh viên điểm THẤP nhất. Cần sắp giảm dần.
+        |[L22] averageGpa(): bảng rỗng thì 0.0 / 0 = NaN, màn hình sẽ in "NaN". Trả Option[Double].
+        |[L13-14] Statement và ResultSet không bao giờ được close (L9, L28 cũng vậy): chạy lâu sẽ cạn cursor/connection.
+        |[L27-29] delete(): caller không biết có xoá được gì không; id không tồn tại vẫn in "deleted".""".stripMargin),
     (Design, 1) -> Review(Design, RequestChanges,
-      """1. StudentApp vừa truy cập DB vừa in console: đổi thành StudentRepository, bỏ println (tầng trên tự log).
-        |2. `var out` + `:+` là O(n²) và mutable: dùng Iterator rồi toList.
-        |3. averageGpa/top gọi search("") như một mẹo để lấy tất cả: thêm all() cho rõ nghĩa.
-        |4. rs.getInt(1)... là chỉ số cột "ma thuật": đọc theo tên cột, gom vào toStudent(rs).
-        |5. Student và StudentApp chung một file: quy ước team là mỗi type một file.""".stripMargin),
+      """[L4] Student và StudentApp chung một file: quy ước team là mỗi type một file.
+        |[L6] StudentApp vừa truy cập DB vừa in console (L29): đổi thành StudentRepository, bỏ println, tầng trên tự log.
+        |[L15-17] `var out` + `:+` là O(n²) và mutable: dùng Iterator rồi toList.
+        |[L17] rs.getInt(1)... là chỉ số cột "ma thuật": đọc theo tên cột, gom vào toStudent(rs).
+        |[L21] averageGpa/top gọi search("") như một mẹo để lấy tất cả (cả L25): thêm all() cho rõ nghĩa.""".stripMargin),
     (Security, 1) -> Review(Security, RequestChanges,
-      """1. [CRITICAL] SQL injection ở add() và search(): tên "x'); DROP TABLE students;--" xoá cả bảng. Bắt buộc dùng PreparedStatement.
-        |2. Không validate input: GPA âm hay 11.0, email rỗng đều vào được DB.
-        |3. Không có test nào. Tối thiểu: test injection, test bảng rỗng, test top(n).""".stripMargin),
+      """[L8] Không validate input: GPA âm hay 11.0, email rỗng đều vào được DB.
+        |[L10] [CRITICAL] SQL injection: tên "x'); DROP TABLE students;--" xoá cả bảng. Bắt buộc dùng PreparedStatement.
+        |[L14] [CRITICAL] SQL injection tương tự ở search().
+        |Không có test nào. Tối thiểu: test injection, test bảng rỗng, test top(n).""".stripMargin),
     (Bugs, 2) -> Review(Bugs, RequestChanges,
-      """Các lỗi vòng 1 đã sửa đúng (top, NaN, Using). Nhưng có lỗi MỚI:
-        |1. delete(): `executeUpdate() > 1`. Xoá đúng 1 dòng thì executeUpdate trả 1, nên hàm LUÔN trả false. Phải là `== 1` (hoặc `> 0`).
-        |2. Chưa có test cho delete() nên lỗi này lọt qua. Thêm test xoá id có và không có.""".stripMargin),
+      """Các lỗi vòng 1 đã sửa đúng (top ở L27, NaN ở L25, Using ở L13 và L36). Nhưng có lỗi MỚI:
+        |[L32] `executeUpdate() > 1`: xoá đúng 1 dòng thì executeUpdate trả 1, nên delete() LUÔN trả false. Phải là `== 1`.
+        |[L46-56] Chưa có test cho delete() nên lỗi này lọt qua. Thêm test xoá id có và id không có.""".stripMargin),
     (Design, 2) -> Review(Design, RequestChanges,
       """Tách file, Iterator, toStudent: tốt. Còn:
-        |1. require(...) ném IllegalArgumentException cho lỗi nghiệp vụ, caller phải try/catch. Trả Either[String, Student] (và trả luôn Student vừa tạo có id).
-        |2. top(n) kéo cả bảng về RAM rồi sort: để DB làm bằng ORDER BY gpa DESC LIMIT ?.
-        |3. Số 0 và 4 là magic number: đặt hằng MinGpa/MaxGpa.""".stripMargin),
+        |[L10-12] require(...) ném IllegalArgumentException cho lỗi nghiệp vụ, caller phải try/catch. Trả Either[String, Student] (và trả luôn Student vừa tạo có id).
+        |[L11] Số 0 và 4 là magic number: đặt hằng MinGpa/MaxGpa.
+        |[L27] top(n) kéo cả bảng về RAM rồi sort: để DB làm bằng ORDER BY gpa DESC LIMIT ?.""".stripMargin),
     (Security, 2) -> Review(Security, Approve,
-      """Mọi câu SQL đã tham số hoá, có validate, có test injection. APPROVE.
-        |Góp ý nhỏ (không chặn merge): search("%") đang khớp mọi dòng vì % và _ là ký tự đại diện của LIKE; nên escape.""".stripMargin),
+      """Mọi câu SQL đã tham số hoá (L13, L19, L30), có validate, có test injection (L48). APPROVE.
+        |[L19] Góp ý nhỏ, không chặn merge: search("%") đang khớp mọi dòng vì % và _ là ký tự đại diện của LIKE; nên escape.""".stripMargin),
     (Bugs, 3) -> Review(Bugs, Approve,
-      "delete() đã dùng == 1 và có test cho cả id có lẫn không có. top(n) bằng ORDER BY ... DESC LIMIT đúng thứ tự. LGTM."),
+      """[L43] delete() đã dùng `== 1`.
+        |[L76-79] Có test cho cả id có lẫn id không có.
+        |[L37] top(n) bằng ORDER BY ... DESC LIMIT, đúng thứ tự. LGTM.""".stripMargin),
     (Design, 3) -> Review(Design, Approve,
-      "Either cho validation, hằng MinGpa/MaxGpa, DB lo sắp xếp và giới hạn, mỗi type một file. Sạch rồi. LGTM."),
+      """[L12-15] Validation trả Either, không ném exception.
+        |[L57-59] Hằng MinGpa/MaxGpa trong companion object.
+        |[L37] DB lo sắp xếp và giới hạn. Mỗi type một file. LGTM.""".stripMargin),
     (Security, 3) -> Review(Security, Approve,
-      "Re-check v3: mọi query vẫn tham số hoá, LIKE đã escape kèm test, test injection còn nguyên. APPROVE.")
+      """[L28] LIKE đã escape % và _, kèm test ở L80-83.
+        |[L66-69] Test injection còn nguyên, mọi query vẫn tham số hoá. APPROVE.""".stripMargin)
   )
