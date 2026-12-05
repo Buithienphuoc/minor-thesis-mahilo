@@ -12,7 +12,8 @@ import mahilo.adapters.remote.{RemoteAgentEngine, RemoteEngineRoutes, RemoteTurn
 import mahilo.application.{Mahilo, MahiloConfig, MahiloPorts}
 import mahilo.application.port.out.{AgentEngine, EnvelopeSigner, LlmClient, Telemetry}
 import mahilo.application.service.{AgentDefinition, ToolLoopEngine}
-import mahilo.bootstrap.devteam.{DevTeamBrain, DevTeamMember, DevTeamRoutes, DevTeamTemplates, ReviewBoard}
+import mahilo.bootstrap.devteam.{DevTeamBrain, DevTeamRoutes, DevTeamTemplates, ReviewBoard}
+import mahilo.bootstrap.research.{ResearchBoard, ResearchBrain, ResearchRoutes, ResearchTemplates}
 import mahilo.bootstrap.settings.{RunningSetup, SettingsRoutes, SettingsStore}
 import mahilo.bootstrap.templates.{CentralizedTemplates, TeamOfAgentsTemplates}
 import mahilo.domain.AgentName
@@ -22,7 +23,8 @@ import mahilo.domain.AgentName
   * Đây là nơi DUY NHẤT biết hết các adapter. Đổi công nghệ = sửa vài dòng ở đây, lõi
   * không đổi. Cấu hình bằng biến môi trường:
   *
-  *   MAHILO_EXAMPLE      all (mặc định: mọi agent mẫu) | dispatcher | team | devteam — chọn bộ agent (xem docs/user-guide.md)
+  *   MAHILO_EXAMPLE      all (mặc định: mọi agent mẫu) | dispatcher | team | devteam | research — chọn bộ agent
+  *                       (xem docs/user-guide.md và docs/scenarios.md)
   *   MAHILO_LLM          openai (mặc định) | anthropic (Claude) | langchain4j
   *                       | ollama (model chạy trên máy, miễn phí) | gemini (gói miễn phí của Google)
   *                       | fake hoặc scripted (không cần key, không cần mạng, "bộ não" giả lập)
@@ -49,6 +51,10 @@ import mahilo.domain.AgentName
   *                            LLM riêng cho từng thành viên dev team, dạng provider[:model]
   *                            (vd anthropic, openai:gpt-4o-mini, gemini, ollama:qwen2.5:3b). Bỏ trống = MAHILO_LLM.
   *   MAHILO_DEVTEAM_FAKE_DELAY_MS  với LLM giả lập: mỗi lượt dev team "suy nghĩ" bấy lâu (mặc định 1200)
+  *
+  *   MAHILO_RESEARCH_{PI,PHYSICIST,CHEMIST,ASTRONOMER,CS,SKEPTIC,ENGINEER}_LLM
+  *                            LLM riêng cho từng thành viên hội đồng nghiên cứu, dạng provider[:model]. Bỏ trống = MAHILO_LLM.
+  *   MAHILO_RESEARCH_FAKE_DELAY_MS với LLM giả lập: mỗi lượt hội đồng "suy nghĩ" bấy lâu (mặc định 1200)
   *
   * Các biến này cũng đọc được từ file `.env` ở thư mục chạy (xem `DotEnv` và `.env.example`).
   * Trang Settings của giao diện web (http://localhost:PORT/ui/) chỉnh được phần lớn các biến trên;
@@ -103,12 +109,17 @@ object ServerMain extends IOApp:
     def requireKey: IO[String] = LlmClients.apiKey(provider, env)
 
     // ---- Port LlmClient ----
-    // Bộ não giả lập: dev team có kịch bản riêng (cần bảng review), các agent khác dùng DemoBrain.
-    def fakeLlm(devTeam: DevTeamBrain): LlmClient =
-      ScriptedLlmClient(req => if devTeam.handles(Script.agentName(req)) then devTeam.reply(req) else DemoBrain.reply(req))
+    // Bộ não giả lập: dev team và hội đồng nghiên cứu có kịch bản riêng (cần bảng của mình), các agent khác dùng DemoBrain.
+    def fakeLlm(devTeam: DevTeamBrain, research: ResearchBrain): LlmClient =
+      ScriptedLlmClient { req =>
+        val agent = Script.agentName(req)
+        if devTeam.handles(agent) then devTeam.reply(req)
+        else if research.handles(agent) then research.reply(req)
+        else DemoBrain.reply(req)
+      }
 
-    def llm(devTeam: DevTeamBrain): Resource[IO, LlmClient] =
-      if scripted then Resource.pure(fakeLlm(devTeam)) else LlmClients.resource(provider, model, baseUrl, env)
+    def llm(fake: LlmClient): Resource[IO, LlmClient] =
+      if scripted then Resource.pure(fake) else LlmClients.resource(provider, model, baseUrl, env)
 
     // ---- Engine LangGraph4j: cần một ChatModel của LangChain4j ----
     def langGraphEngine(llm: LlmClient): Resource[IO, AgentEngine] =
@@ -151,20 +162,23 @@ object ServerMain extends IOApp:
         Example(agents, List(CentralizedTemplates.dispatcher.name))
       }
 
+    // ---- LLM riêng cho một thành viên (dev team, hội đồng nghiên cứu): biến `llmVar` = provider[:model] ----
+    // @return engine riêng (None = dùng LLM chung) và nhãn hiện trên tab
+    def memberLlm(llmVar: String, persona: String, fake: LlmClient, telemetry: Telemetry): Resource[IO, (Option[AgentEngine], String)] =
+      env(llmVar).flatMap(LlmChoice.parse) match
+        case None =>
+          Resource.pure((None, if scripted then s"giả lập · $persona" else s"$provider · $model"))
+        case Some(c) if LlmClients.isFake(c.provider) =>
+          Resource.pure((Some(ToolLoopEngine(fake, telemetry)), s"giả lập · $persona"))
+        case Some(c) =>
+          val m2 = c.model.getOrElse(LlmClients.defaultModel(c.provider))
+          // MAHILO_LLM_BASE_URL chỉ áp cho đúng nhà cung cấp của MAHILO_LLM.
+          val url = if c.provider == provider then baseUrl else None
+          LlmClients.resource(c.provider, m2, url, env).map(cl => (Some(ToolLoopEngine(cl, telemetry)), s"${c.provider} · $m2"))
+
     // ---- Dev team: tác giả + 3 reviewer, mỗi người có thể dùng một LLM riêng ----
-    def devTeamExample(board: ReviewBoard, brain: DevTeamBrain, telemetry: Telemetry): Resource[IO, Example] =
-      def memberLlm(m: DevTeamMember): Resource[IO, (Option[AgentEngine], String)] =
-        env(m.llmVar).flatMap(LlmChoice.parse) match
-          case None =>
-            Resource.pure((None, if scripted then s"giả lập · vai ${m.persona}" else s"$provider · $model"))
-          case Some(c) if LlmClients.isFake(c.provider) =>
-            Resource.pure((Some(ToolLoopEngine(fakeLlm(brain), telemetry)), s"giả lập · vai ${m.persona}"))
-          case Some(c) =>
-            val m2 = c.model.getOrElse(LlmClients.defaultModel(c.provider))
-            // MAHILO_LLM_BASE_URL chỉ áp cho đúng nhà cung cấp của MAHILO_LLM.
-            val url = if c.provider == provider then baseUrl else None
-            LlmClients.resource(c.provider, m2, url, env).map(cl => (Some(ToolLoopEngine(cl, telemetry)), s"${c.provider} · $m2"))
-      DevTeamTemplates.members.traverse(m => memberLlm(m).map(m -> _)).map { chosen =>
+    def devTeamExample(board: ReviewBoard, fake: LlmClient, telemetry: Telemetry): Resource[IO, Example] =
+      DevTeamTemplates.members.traverse(m => memberLlm(m.llmVar, s"vai ${m.persona}", fake, telemetry).map(m -> _)).map { chosen =>
         val byMember = chosen.toMap
         val labels   = chosen.map((m, el) => m.name.value -> el._2).toMap
         Example(
@@ -174,19 +188,37 @@ object ServerMain extends IOApp:
         )
       }
 
-    def buildExample(llm: LlmClient, registry: RemoteTurnRegistry, board: ReviewBoard, brain: DevTeamBrain, telemetry: Telemetry): Resource[IO, Example] = example match
+    // ---- Hội đồng nghiên cứu: PI + 4 ngành + phản biện + kỹ sư, mỗi người có thể dùng một LLM riêng ----
+    def researchExample(board: ResearchBoard, fake: LlmClient, telemetry: Telemetry): Resource[IO, Example] =
+      ResearchTemplates.members.traverse(m => memberLlm(m.llmVar, m.persona, fake, telemetry).map(m -> _)).map { chosen =>
+        val byMember = chosen.toMap
+        val labels   = chosen.map((m, el) => m.name.value -> el._2).toMap
+        Example(
+          ResearchTemplates.definitions(board, m => byMember(m)._1, m => byMember(m)._2),
+          ResearchTemplates.startActive,
+          ResearchRoutes(board, labels).routes
+        )
+      }
+
+    def buildExample(llm: LlmClient, registry: RemoteTurnRegistry, board: ReviewBoard, researchBoard: ResearchBoard, fake: LlmClient, telemetry: Telemetry): Resource[IO, Example] = example match
       case "team"       => teamExample(llm, registry)
       case "dispatcher" => dispatcherExample(llm, registry)
-      case "devteam"    => devTeamExample(board, brain, telemetry)
+      case "devteam"    => devTeamExample(board, fake, telemetry)
+      case "research"   => researchExample(researchBoard, fake, telemetry)
       // Mọi bộ cùng lúc: tiện để thử trên giao diện web (mỗi agent một tab).
       case "all" =>
         for
           d  <- dispatcherExample(llm, registry)
           t  <- teamExample(llm, registry)
-          dt <- devTeamExample(board, brain, telemetry)
-        yield Example(d.agents ++ t.agents ++ dt.agents, d.startActive ++ t.startActive ++ dt.startActive, dt.routes)
+          dt <- devTeamExample(board, fake, telemetry)
+          rs <- researchExample(researchBoard, fake, telemetry)
+        yield Example(
+          d.agents ++ t.agents ++ dt.agents ++ rs.agents,
+          d.startActive ++ t.startActive ++ dt.startActive ++ rs.startActive,
+          dt.routes <+> rs.routes
+        )
       case other =>
-        Resource.eval(IO.raiseError(IllegalArgumentException(s"MAHILO_EXAMPLE không hợp lệ: '$other' (dùng all | dispatcher | team | devteam)")))
+        Resource.eval(IO.raiseError(IllegalArgumentException(s"MAHILO_EXAMPLE không hợp lệ: '$other' (dùng all | dispatcher | team | devteam | research)")))
 
     val cliHint =
       if sys.props.getOrElse("os.name", "").toLowerCase.contains("win") then
@@ -198,11 +230,15 @@ object ServerMain extends IOApp:
     for
       startedAt <- Resource.eval(IO.realTime.map(_.toMillis))
       board     <- Resource.eval(ReviewBoard.make(DevTeamTemplates.reviewers.map(_.name.value)))
-      brain      = DevTeamBrain(board, env("MAHILO_DEVTEAM_FAKE_DELAY_MS").flatMap(_.toLongOption).getOrElse(1200L).millis)
-      llmClient <- llm(brain)
+      rBoard    <- Resource.eval(ResearchBoard.make(ResearchTemplates.roster))
+      fake       = fakeLlm(
+                     DevTeamBrain(board, env("MAHILO_DEVTEAM_FAKE_DELAY_MS").flatMap(_.toLongOption).getOrElse(1200L).millis),
+                     ResearchBrain(rBoard, env("MAHILO_RESEARCH_FAKE_DELAY_MS").flatMap(_.toLongOption).getOrElse(1200L).millis)
+                   )
+      llmClient <- llm(fake)
       telemetry <- Resource.eval(InMemoryTelemetry.make)
       registry  <- Resource.eval(RemoteTurnRegistry.make)
-      ex        <- buildExample(llmClient, registry, board, brain, telemetry)
+      ex        <- buildExample(llmClient, registry, board, rBoard, fake, telemetry)
       store     <- Resource.eval(SqliteMessageStore.make(dbPath))
       sessions  <- Resource.eval(SqliteSessionRepository.make(dbPath))
       gateway   <- Resource.eval(WebSocketHumanGateway.make)

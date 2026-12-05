@@ -10,10 +10,16 @@ object SettingsCatalog:
   private val Agents = "Agent"
   private val Other  = "Khác"
   private val DevTeam = "Dev team"
+  private val Research = "Hội đồng nghiên cứu"
 
   /** Mỗi thành viên dev team có thể dùng một LLM khác nhau, như mỗi người trong team dùng một AI riêng. */
   private def devTeamLlm(key: String, label: String, who: String): SettingField =
     SettingField(key, label, DevTeam, SettingKind.Text,
+      s"$who Dạng provider[:model], vd anthropic, openai:gpt-4o-mini, gemini, ollama:qwen2.5:3b. Bỏ trống = dùng MAHILO_LLM.")
+
+  /** Mỗi thành viên hội đồng nghiên cứu có thể dùng một LLM khác nhau, để góc nhìn thật sự độc lập. */
+  private def researchLlm(key: String, label: String, who: String): SettingField =
+    SettingField(key, label, Research, SettingKind.Text,
       s"$who Dạng provider[:model], vd anthropic, openai:gpt-4o-mini, gemini, ollama:qwen2.5:3b. Bỏ trống = dùng MAHILO_LLM.")
 
   val fields: List[SettingField] = List(
@@ -33,14 +39,22 @@ object SettingsCatalog:
     SettingField("GEMINI_API_KEY", "Gemini API key", Keys, SettingKind.Secret, "Lấy miễn phí ở https://aistudio.google.com/apikey"),
     SettingField("MAHILO_EXAMPLE", "Bộ agent", Agents, SettingKind.Choice,
       "all = tất cả agent mẫu. dispatcher = Dispatcher, Plumber, Mold specialist. team = Sales, Marketing, Product. " +
-        "devteam = Author viết code, 3 reviewer review tới khi cùng approve.",
-      List("all", "dispatcher", "team", "devteam"), "all"),
+        "devteam = Author viết code, 3 reviewer review tới khi cùng approve. " +
+        "research = hội đồng nghiên cứu liên ngành (PI, vật lý, hoá, thiên văn, CNTT, phản biện, kỹ sư) biến lý thuyết thành hồ sơ sản phẩm.",
+      List("all", "dispatcher", "team", "devteam", "research"), "all"),
     SettingField("MAHILO_ENGINE", "Engine mặc định", Agents, SettingKind.Choice,
       "Engine cho các agent của bộ dispatcher.", List("native", "langgraph4j"), "native"),
     devTeamLlm("MAHILO_DEVTEAM_AUTHOR_LLM", "LLM của Author", "Tác giả viết code."),
     devTeamLlm("MAHILO_DEVTEAM_BUGS_LLM", "LLM của BugReviewer", "Reviewer soi bug và tính đúng."),
     devTeamLlm("MAHILO_DEVTEAM_DESIGN_LLM", "LLM của DesignReviewer", "Reviewer soi clean code và thiết kế."),
     devTeamLlm("MAHILO_DEVTEAM_SECURITY_LLM", "LLM của SecurityReviewer", "Reviewer soi bảo mật và test."),
+    researchLlm("MAHILO_RESEARCH_PI_LLM", "LLM của PI", "Chủ nhiệm đề tài, điều phối hội đồng."),
+    researchLlm("MAHILO_RESEARCH_PHYSICIST_LLM", "LLM của Physicist", "Nhà vật lý."),
+    researchLlm("MAHILO_RESEARCH_CHEMIST_LLM", "LLM của Chemist", "Nhà hoá học."),
+    researchLlm("MAHILO_RESEARCH_ASTRONOMER_LLM", "LLM của Astronomer", "Nhà thiên văn."),
+    researchLlm("MAHILO_RESEARCH_CS_LLM", "LLM của ComputerScientist", "Nhà khoa học máy tính."),
+    researchLlm("MAHILO_RESEARCH_SKEPTIC_LLM", "LLM của Skeptic", "Người phản biện."),
+    researchLlm("MAHILO_RESEARCH_ENGINEER_LLM", "LLM của Engineer", "Kỹ sư sản phẩm, viết hồ sơ."),
     SettingField("MAHILO_POLICIES", "Policy bật sẵn", Other, SettingKind.Text, "Vd: anti_loop,message_length"),
     SettingField("MAHILO_PYDANTICAI_URL", "PydanticAI URL", Other, SettingKind.Text,
       "Bật engine PydanticAI (service Python), vd http://localhost:8001"),
