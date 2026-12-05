@@ -101,6 +101,7 @@ class SettingsSpec extends CatsEffectSuite:
     val remote = com.comcast.ip4s.SocketAddress(com.comcast.ip4s.IpAddress.fromString(host).get, com.comcast.ip4s.Port.fromInt(50000).get)
     val local  = com.comcast.ip4s.SocketAddress(com.comcast.ip4s.IpAddress.fromString("10.0.0.1").get, com.comcast.ip4s.Port.fromInt(8000).get)
     req.withAttribute(Request.Keys.ConnectionInfo, Request.Connection(local, remote, false))
+      .putHeaders("Host" -> (if host.startsWith("127.") then "localhost:8000" else "10.0.0.1:8000"))
 
   private val change = Json.obj("MAHILO_LLM_BASE_URL" -> "http://attacker/v1".asJson)
 
@@ -138,6 +139,19 @@ class SettingsSpec extends CatsEffectSuite:
     yield
       assertEquals(evil.status, Status.Forbidden)
       assertEquals(same.status, Status.Ok)
+  }
+
+  test("DNS rebinding: gọi từ 127.0.0.1 nhưng Host là tên miền lạ thì bị từ chối") {
+    for
+      store <- tempStore("")
+      app    = SettingsRoutes(store, running, IO.unit).routes.orNotFound
+      r     <- app.run(from("127.0.0.1")(Request[IO](Method.PUT, uri"/api/settings").withEntity(change))
+                 .putHeaders("Host" -> "rebind.attacker.com:8000", "Origin" -> "http://rebind.attacker.com:8000"))
+      ok    <- app.run(from("127.0.0.1")(Request[IO](Method.PUT, uri"/api/settings").withEntity(change))
+                 .putHeaders("Host" -> "127.0.0.1:8000", "Origin" -> "http://127.0.0.1:8000"))
+    yield
+      assertEquals(r.status, Status.Forbidden)
+      assertEquals(ok.status, Status.Ok)
   }
 
   test("giá trị có xuống dòng bị từ chối, không chèn được biến khác vào .env.local") {
