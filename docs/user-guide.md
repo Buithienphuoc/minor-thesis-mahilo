@@ -187,6 +187,7 @@ Gõ `quit` để thoát.
 
 Ghi chú:
 - Lúc đầu chỉ `dispatcher` active. Nếu thợ gõ tin cho `plumber` trước khi agent này được kích hoạt thì sẽ nhận `Agent plumber is not active.` (vẫn nối được, chỉ là chưa chat được). Agent được kích hoạt tự động khi có agent khác nhắn cho nó, hoặc bằng `curl -X POST localhost:8000/agents/plumber/activate`.
+- Nếu API LLM báo lỗi (hết credit, sai API key, quá tải...), bạn nhận `Error: <agent> could not reply because the LLM call failed: <lý do>`, server ghi dòng `[chat] ...` ra log. Kết nối vẫn mở và agent giữ nguyên lịch sử trước đó, nên sửa xong (nạp tiền, đổi key) thì gõ lại tin là chạy tiếp, không cần nối lại. Qua REST, `POST /chat/<agent>` trả `502` kèm `{"error": ...}`.
 - `--url http://host:port` để nối tới server khác. `--json` gửi tin dạng chuỗi JSON (có dấu nháy), giống hệt client Python `mahilo connect`.
 
 ---

@@ -2,6 +2,7 @@ package mahilo.adapters.http
 
 import java.time.Instant
 import cats.effect.IO
+import cats.effect.std.Console
 import fs2.Stream
 import io.circe.Json
 import io.circe.syntax.*
@@ -44,6 +45,7 @@ final class MahiloRoutes(mahilo: Mahilo, gateway: WebSocketHumanGateway):
           Ok(Json.obj("response" -> text.asJson, "activated_agents" -> active.map(_.value).asJson))
         case ChatOutcome.AgentNotFound(a) => NotFound(Json.obj("error" -> s"Agent '${a.value}' is not registered".asJson))
         case ChatOutcome.AgentInactive(a) => Conflict(Json.obj("error" -> s"Agent ${a.value} is not active.".asJson))
+        case ChatOutcome.Failed(a, err)   => BadGateway(Json.obj("error" -> MahiloRoutes.llmFailure(a, err).asJson))
       }
 
     case GET -> Root / "messages" :? SenderQ(s) +& RecipientQ(r) +& StartQ(from) +& EndQ(to) +& LimitQ(limit) =>
@@ -72,6 +74,10 @@ final class MahiloRoutes(mahilo: Mahilo, gateway: WebSocketHumanGateway):
 
   /** Mỗi kết nối: đăng ký với gateway (để nhận tin `contact_human`), rồi với mỗi frame text
     * nhận được thì gọi `ChatUseCase` và đẩy câu trả lời vào cùng hàng đợi gửi đi.
+    *
+    * Lỗi của một tin (vd. API LLM báo hết credit) chỉ thành một frame "Error: ..." gửi về
+    * client; kết nối vẫn mở để gửi tin tiếp theo. Nếu để exception lọt ra khỏi stream,
+    * Ember sẽ đóng luôn WebSocket.
     */
   private def websocket(ws: WebSocketBuilder2[IO], agent: AgentName): IO[Response[IO]] =
     ws.build(
@@ -82,8 +88,18 @@ final class MahiloRoutes(mahilo: Mahilo, gateway: WebSocketHumanGateway):
                 case ChatOutcome.Replied(reply, _) => outbox.offer(reply)
                 case ChatOutcome.AgentNotFound(a)  => outbox.offer(s"Error: Agent '${a.value}' is not registered with the server")
                 case ChatOutcome.AgentInactive(a)  => outbox.offer(s"Agent ${a.value} is not active.")
+                case ChatOutcome.Failed(a, err)    => outbox.offer(MahiloRoutes.llmFailure(a, err))
+              }.handleErrorWith { e =>
+                // Lưới an toàn cho lỗi ngoài lượt chat (lõi đã tự bắt lỗi LLM thành `Failed`).
+                Console[IO].errorln(s"[ws] ${agent.value}: lỗi khi xử lý tin (${e.getClass.getName}): ${e.getMessage}") *>
+                  outbox.offer(s"Error: ${agent.value} could not process your message: ${e.getMessage}")
               }
             }
             Stream.fromQueueUnterminated(outbox).map(WebSocketFrame.Text(_)).concurrently(replies)
           }
       )
+
+object MahiloRoutes:
+  /** Câu báo lỗi gửi cho người dùng khi lượt chat hỏng vì LLM. */
+  def llmFailure(agent: AgentName, error: String): String =
+    s"Error: ${agent.value} could not reply because the LLM call failed: $error"

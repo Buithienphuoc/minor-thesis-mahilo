@@ -4,11 +4,12 @@ import java.net.URI
 import java.net.http.{HttpClient, HttpRequest, HttpResponse, WebSocket}
 import java.util.concurrent.{LinkedBlockingQueue, TimeUnit}
 import scala.concurrent.duration.*
-import cats.effect.{IO, Resource}
+import cats.effect.{IO, Ref, Resource}
 import munit.CatsEffectSuite
 import mahilo.adapters.http.{HttpServer, WebSocketHumanGateway}
 import mahilo.adapters.local.*
 import mahilo.application.{Mahilo, MahiloConfig, MahiloPorts}
+import mahilo.application.port.out.LlmClient
 import mahilo.application.service.AgentDefinition
 import mahilo.bootstrap.templates.CentralizedTemplates
 
@@ -17,13 +18,13 @@ class HttpAdapterSpec extends CatsEffectSuite:
 
   override def munitIOTimeout = 30.seconds
 
-  private val server: Resource[IO, Int] =
+  private def server(llm: LlmClient = DemoBrain.llm): Resource[IO, Int] =
     for
       store     <- Resource.eval(InMemoryMessageStore.make)
       sessions  <- Resource.eval(InMemorySessionRepository.make)
       telemetry <- Resource.eval(InMemoryTelemetry.make)
       gateway   <- Resource.eval(WebSocketHumanGateway.make)
-      ports      = MahiloPorts(DemoBrain.llm, store, sessions, gateway, telemetry)
+      ports      = MahiloPorts(llm, store, sessions, gateway, telemetry)
       mahilo    <- Mahilo.resource(CentralizedTemplates.all.map(AgentDefinition(_)), List(TestKit.dispatcher), ports, MahiloConfig())
       port       = 18000 + scala.util.Random.nextInt(2000)
       _         <- HttpServer.resource(mahilo, gateway, "127.0.0.1", port, shutdownTimeout = Duration.Zero)
@@ -46,7 +47,7 @@ class HttpAdapterSpec extends CatsEffectSuite:
     IO.blocking(Option(q.poll(5, TimeUnit.SECONDS)).getOrElse(fail("không nhận được frame WebSocket")))
 
   test("REST: /health, /agents, /chat, /messages") {
-    server.use { port =>
+    server().use { port =>
       for
         h  <- get(port, "/health")
         ag <- get(port, "/agents")
@@ -66,7 +67,7 @@ class HttpAdapterSpec extends CatsEffectSuite:
   }
 
   test("WebSocket: người dùng của plumber nhận tin contact_human, trả lời thì về tới dispatcher") {
-    server.use { port =>
+    server().use { port =>
       for
         p  <- wsConnect(port, "plumber")
         d  <- wsConnect(port, "dispatcher")
@@ -83,5 +84,33 @@ class HttpAdapterSpec extends CatsEffectSuite:
         assert(p1.contains("Toilet nhà tôi bị tắc"), p1)
         assert(p2.contains("điều phối"), p2)
         assert(d2.contains("3h"), d2)
+    }
+  }
+
+  test("WebSocket: API LLM báo lỗi thì client nhận frame lỗi, kết nối vẫn mở và tin sau vẫn chạy") {
+    Resource.eval(Ref.of[IO, Boolean](true)).flatMap(f => server(FlakyLlmClient(f, DemoBrain.llm)).map(f -> _)).use {
+      (failing, port) =>
+        for
+          d  <- wsConnect(port, "dispatcher")
+          (ws, inbox) = d
+          _  <- IO.fromCompletableFuture(IO(ws.sendText("Toilet nhà tôi bị tắc", true)))
+          e1 <- next(inbox)
+          _  <- failing.set(false)
+          _  <- IO.fromCompletableFuture(IO(ws.sendText("Toilet nhà tôi bị tắc", true)))
+          r2 <- next(inbox)
+        yield
+          assert(e1.startsWith("Error: dispatcher could not reply"), e1)
+          assert(e1.contains("credit balance is too low"), e1)
+          assert(!ws.isInputClosed && !ws.isOutputClosed, "WebSocket bị đóng sau lỗi LLM")
+          assert(r2.contains("liên hệ thợ"), r2)
+    }
+  }
+
+  test("REST: API LLM báo lỗi thì /chat trả 502 kèm lý do") {
+    Resource.eval(Ref.of[IO, Boolean](true)).flatMap(f => server(FlakyLlmClient(f, DemoBrain.llm))).use { port =>
+      post(port, "/chat/dispatcher", "hello").map { r =>
+        assertEquals(r.statusCode(), 502)
+        assert(r.body().contains("credit balance is too low"), r.body())
+      }
     }
   }

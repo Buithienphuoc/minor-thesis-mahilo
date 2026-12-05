@@ -43,8 +43,18 @@ final class AgentRuntime(
       case Some(defn) =>
         directory.isActive(agent).flatMap {
           case false => IO.pure(ChatOutcome.AgentInactive(agent))
-          case true  => locks(agent).lock.surround(chatLocked(defn, text))
+          case true =>
+            locks(agent).lock.surround(chatLocked(defn, text)).handleErrorWith(chatFailed(agent, _))
         }
+
+  /** Lỗi trong lượt chat (thường là API LLM ném exception) không được lan ra adapter:
+    * ghi log rồi trả `Failed`. Session chỉ được lưu khi lượt chạy xong, nên agent vẫn
+    * ở trạng thái cũ và dùng tiếp được; Mutex được `surround` nhả ra cả khi lỗi.
+    */
+  private def chatFailed(agent: AgentName, err: Throwable): IO[ChatOutcome] =
+    val reason = Option(err.getMessage).filter(_.nonEmpty).getOrElse(err.getClass.getSimpleName)
+    Console[IO].errorln(s"[chat] ${agent.value}: lượt chat lỗi (${err.getClass.getName}): $reason")
+      .as(ChatOutcome.Failed(agent, reason))
 
   private def chatLocked(defn: AgentDefinition, text: String): IO[ChatOutcome] =
     val spec = defn.spec
