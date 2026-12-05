@@ -1,5 +1,8 @@
 /* ---------- Hội đồng nghiên cứu (bộ agent research) ---------- */
 body.has-research .layout { grid-template-columns: 220px 1fr 380px; }
+body.has-research.rs-wide .layout { grid-template-columns: 200px 1fr 500px; }
+.research h2 #rs-council { color: var(--muted); font: 600 12px var(--font); letter-spacing: 0.22em; text-transform: uppercase; }
+body.rs-wide .research .r-grid td.who .l { display: none; }
 .side { overflow-y: auto; }
 .research { padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 2px; --c: var(--warn); transition: border-color 0.3s, box-shadow 0.3s; }
 .research.done { --c: var(--expert); border-color: var(--expert); box-shadow: 0 0 22px var(--expert-glow); }

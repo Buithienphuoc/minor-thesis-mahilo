@@ -52,6 +52,10 @@ rồi mở http://localhost:8000/ui/?split=1. Chi tiết: [user guide, mục 3b]
 `ComputerScientist`, `Skeptic` (phản biện) và `Engineer` qua các vòng quan điểm → phản biện → phản hồi → hồ sơ sản phẩm →
 ký duyệt, để biến một nghiên cứu đã có lý thuyết thành hồ sơ làm được ngay. Chạy `MAHILO_EXAMPLE=research MAHILO_LLM=fake sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"`.
 Chi tiết: [user guide, mục 3c](docs/user-guide.md#3c-hội-đồng-nghiên-cứu-liên-ngành-từ-lý-thuyết-đến-sản-phẩm).
+
+**Hội đồng thẩm định tính mới** (cần LLM thật): 13 agent (`Chair`, 9 chuyên gia, 2 người phản biện, `Writer`) tranh luận
+nhiều vòng xem chính Mahilo có đủ mới để qua phản biện tạp chí Q1 không, dựa trên một gói bằng chứng đã kiểm nguồn, rồi
+viết hồ sơ bằng chứng. Chạy `MAHILO_EXAMPLE=novelty MAHILO_LLM=gemini`. Chi tiết: [user guide, mục 3d](docs/user-guide.md#3d-hội-đồng-thẩm-định-tính-mới-mahilo-có-đủ-mới-để-qua-q1-không).
 Mọi kịch bản Mahilo đã có và đề xuất: [docs/scenarios.md](docs/scenarios.md).
 
 ![Hội đồng nghiên cứu](docs/research-council.png)
@@ -64,7 +68,7 @@ Mọi kịch bản Mahilo đã có và đề xuất: [docs/scenarios.md](docs/sc
 
 REST cũng dùng được: `curl -X POST localhost:8000/chat/dispatcher -d 'Toilet nhà tôi bị tắc'`, `curl localhost:8000/messages`.
 
-Biến môi trường (xem `ServerMain.scala` hoặc [mục 4 của user guide](docs/user-guide.md#4-dùng-llm-thật)): `MAHILO_EXAMPLE` = `all` (mặc định) | `dispatcher` | `team` | `devteam` | `research`; `MAHILO_LLM` = `anthropic` (Claude) | `openai` | `langchain4j` | `ollama` (miễn phí, chạy trên máy) | `gemini` (gói miễn phí) | `fake` hay `scripted` (giả lập); `MAHILO_ENGINE` = `native` | `langgraph4j`; `MAHILO_LLM_MODEL`, `MAHILO_LLM_BASE_URL` (Ollama, vLLM... đều được), `MAHILO_DB`, `MAHILO_SECRET_KEY`, `MAHILO_POLICIES=anti_loop,message_length`, `PORT`, `MAHILO_PYDANTICAI_URL`, `MAHILO_PYDANTICAI_AGENTS`. Có thể ghi tất cả vào file `.env` (mẫu: [`.env.example`](.env.example)).
+Biến môi trường (xem `ServerMain.scala` hoặc [mục 4 của user guide](docs/user-guide.md#4-dùng-llm-thật)): `MAHILO_EXAMPLE` = `all` (mặc định) | `dispatcher` | `team` | `devteam` | `research` | `novelty`; `MAHILO_LLM` = `anthropic` (Claude) | `openai` | `langchain4j` | `ollama` (miễn phí, chạy trên máy) | `gemini` (gói miễn phí) | `fake` hay `scripted` (giả lập); `MAHILO_ENGINE` = `native` | `langgraph4j`; `MAHILO_LLM_MODEL`, `MAHILO_LLM_BASE_URL` (Ollama, vLLM... đều được), `MAHILO_DB`, `MAHILO_SECRET_KEY`, `MAHILO_POLICIES=anti_loop,message_length`, `PORT`, `MAHILO_PYDANTICAI_URL`, `MAHILO_PYDANTICAI_AGENTS`, `MAHILO_DELIVERY_WORKERS` (số agent chạy song song), `MAHILO_LLM_FALLBACK_MODELS`, `MAHILO_LLM_MIN_INTERVAL_MS`. Có thể ghi tất cả vào file `.env` (mẫu: [`.env.example`](.env.example)).
 
 **Không có thẻ thanh toán?** Cài [Ollama](https://ollama.com), chạy `ollama pull qwen2.5:3b`, rồi ghi `MAHILO_LLM=ollama` vào `.env`: không cần key, không tốn tiền. Hoặc `MAHILO_LLM=gemini` với key miễn phí của Google. Xem [user guide, mục 4a](docs/user-guide.md#4a-llm-miễn-phí-không-cần-thẻ).
 

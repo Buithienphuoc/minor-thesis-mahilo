@@ -29,7 +29,15 @@ async function pollResearch() {
   showResearch(b);
 }
 
-function rsMembers(b) { return [...b.disciplines, b.skeptic, b.engineer]; }
+// Bảng dạng chung (hội đồng thẩm định gửi kèm members / columns / signers / critics); hội đồng nghiên cứu cũ thì suy ra.
+function rsMembers(b) { return b.members || [...b.disciplines, b.skeptic, b.engineer]; }
+function rsCritics(b) { return b.critics || [b.skeptic.name]; }
+function rsSigners(b) { return b.signers || [...b.disciplines.map((m) => m.name), b.skeptic.name]; }
+function rsColumns(b) {
+  if (b.columns) return b.columns;
+  const d = b.disciplines.map((m) => m.name);
+  return RS_COLS.map((c) => ({ id: c.phase, label: c.label, title: c.title, members: c.phase === "critique" ? [b.skeptic.name] : d }));
+}
 function rsMember(b, name) { return [b.pi, ...rsMembers(b)].find((m) => m.name === name) || { name, title: "", llm: "" }; }
 
 function showResearch(b) {
@@ -40,7 +48,11 @@ function showResearch(b) {
   $("#rs-btn").classList.remove("hidden");
   const box = $("#research");
   box.className = `research ${b.phase}`;
-  $("#rs-status").textContent = b.phase === "done" ? "✓ đã duyệt" : b.phase_label;
+  $("#rs-council").textContent = b.council || "Hội đồng nghiên cứu";
+  $("#rs-role").textContent = b.council || "Hội đồng nghiên cứu";
+  // Nhiều vòng phản biện: cột phải rộng hơn để ma trận không bị cắt.
+  document.body.classList.toggle("rs-wide", rsColumns(b).length > 3);
+  $("#rs-status").textContent = b.phase === "done" ? (b.consensus === false ? "■ kết thúc, còn bất đồng" : "✓ đã duyệt") : b.phase_label;
 
   // Thanh giai đoạn.
   const steps = $("#rs-steps");
@@ -57,22 +69,21 @@ function showResearch(b) {
   grid.replaceChildren();
   const head = el("tr");
   head.append(el("th", null, "Thành viên"));
-  for (const c of RS_COLS) { const th = el("th", null, c.label); th.title = c.title; head.append(th); }
+  for (const c of rsColumns(b)) { const th = el("th", null, c.label); th.title = c.title; head.append(th); }
   for (const a of b.artifacts) head.append(el("th", null, `v${a.version}`));
   grid.append(head);
-  const disciplines = new Set(b.disciplines.map((m) => m.name));
   for (const m of rsMembers(b)) {
     const tr = el("tr");
     const who = el("td", "who");
     who.append(el("span", "n", m.name), el("span", "l", m.llm));
     tr.append(who);
-    for (const c of RS_COLS) {
-      const part = c.phase === "critique" ? m.name === b.skeptic.name : disciplines.has(m.name);
-      const done = b.contributions.find((x) => x.member === m.name && x.phase === c.phase);
+    for (const c of rsColumns(b)) {
+      const part = c.members.includes(m.name);
+      const done = b.contributions.find((x) => x.member === m.name && x.phase === c.id);
       const td = el("td");
       if (!part) td.append(el("span", "chip none", "·"));
-      else if (done) td.append(rsChip(`${b.topic_id}:${c.phase}:${m.name}`, "chip DONE", "✓", done.content));
-      else td.append(el("span", `chip ${b.phase === c.phase && b.waiting_for.includes(m.name) ? "wait" : ""}`, "…"));
+      else if (done) td.append(rsChip(`${b.topic_id}:${c.id}:${m.name}`, "chip DONE", "✓", done.content));
+      else td.append(el("span", `chip ${b.phase === c.id && b.waiting_for.includes(m.name) ? "wait" : ""}`, "…"));
       tr.append(td);
     }
     for (const a of b.artifacts) {
@@ -166,7 +177,7 @@ function renderResearch() {
   };
   tab(`Tranh luận (${b.contributions.length})`, "debate");
   for (const a of b.artifacts) {
-    const ok = a.sign_offs.length === b.disciplines.length + 1 && a.sign_offs.every((s) => s.verdict === "APPROVE");
+    const ok = a.sign_offs.length === rsSigners(b).length && a.sign_offs.every((s) => s.verdict === "APPROVE");
     const obj = a.sign_offs.some((s) => s.verdict === "OBJECT");
     tab(`Hồ sơ v${a.version}${ok ? " ✓" : obj ? " ✗" : ""}`, a.version, ok ? "APPROVED" : obj ? "CHANGES" : "");
   }
@@ -185,7 +196,8 @@ function renderResearch() {
 
 function rsDebate(b, body) {
   let firstFresh = null;
-  for (const p of b.phases.slice(0, 3)) {
+  const critics = rsCritics(b);
+  for (const p of rsColumns(b).map((c) => ({ id: c.id, label: c.title }))) {
     const cs = b.contributions.filter((c) => c.phase === p.id);
     const sec = el("section", `rs-phase ${p.id}`);
     sec.append(el("h3", null, `${p.label}${b.phase === p.id ? " · đang chờ " + b.waiting_for.join(", ") : ""}`));
@@ -195,7 +207,7 @@ function rsDebate(b, body) {
       const k = `card:${b.topic_id}:${p.id}:${c.member}`;
       const fresh = !RS.seen.has(k) && RS.seen.size > 0;
       RS.seen.add(k);
-      const card = el("article", `rs-card ${c.member === b.skeptic.name ? "skeptic" : ""}${fresh ? " fresh" : ""}`);
+      const card = el("article", `rs-card ${critics.includes(c.member) ? "skeptic" : ""}${fresh ? " fresh" : ""}`);
       card.append(el("header", null, `${m.name} · ${m.title} · ${m.llm}`), el("div", "txt", c.content));
       sec.append(card);
       if (fresh && !firstFresh) firstFresh = card;
@@ -208,7 +220,7 @@ function rsDebate(b, body) {
 function rsArtifact(b, a, prev, body) {
   // Chữ ký của hội đồng lên đầu.
   const signs = el("div", "rs-signs");
-  for (const m of [...b.disciplines, b.skeptic]) {
+  for (const m of rsSigners(b).map((n) => rsMember(b, n))) {
     const s = a.sign_offs.find((x) => x.member === m.name);
     const box = el("div", `cmt ${s ? (s.verdict === "APPROVE" ? "APPROVE" : "OBJECT") : "pending"}`);
     const who = el("span", "who", `${m.name} · ${m.llm}`);
@@ -238,6 +250,7 @@ function rsMarkdown(text, root) {
     if (!t) { flush(); continue; }
     if (t.startsWith("# ")) { flush(); root.append(el("h2", null, t.slice(2))); continue; }
     if (t.startsWith("## ")) { flush(); root.append(el("h3", null, t.slice(3))); continue; }
+    if (t.startsWith("### ")) { flush(); root.append(el("h4", null, t.slice(4))); continue; }
     if (t.startsWith("|")) {
       if (/^\|[\s|:-]+\|$/.test(t)) continue;
       if (!table) { table = el("table"); root.append(table); list = null; }

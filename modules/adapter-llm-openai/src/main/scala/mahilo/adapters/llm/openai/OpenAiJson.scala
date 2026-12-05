@@ -11,10 +11,24 @@ import mahilo.domain.tool.ToolSpec
   */
 object OpenAiJson:
 
-  def request(req: LlmRequest, defaultModel: String): Json =
+  /** `extra_content` mà nhà cung cấp gắn vào từng tool call, theo id. Gemini 3 bắt phải gửi lại `thought_signature`
+    * nằm trong đó ở các lượt sau (thiếu là lỗi 400), mà `ToolCall` của domain không có chỗ cho dữ liệu riêng của nhà
+    * cung cấp, nên adapter tự nhớ. Giới hạn kích thước để không phình mãi.
+    */
+  private val extraByCall = java.util.Collections.synchronizedMap(
+    new java.util.LinkedHashMap[String, Json](1024, 0.75f, false):
+      override def removeEldestEntry(e: java.util.Map.Entry[String, Json]): Boolean = size() > 20000
+  )
+
+  /** Chữ ký giả Google cho phép dùng khi không còn chữ ký thật (vd lịch sử nạp lại sau khi khởi động lại server). */
+  val GeminiSkipSignature: Json =
+    Json.obj("google" -> Json.obj("thought_signature" -> Json.fromString("skip_thought_signature_validator")))
+
+  /** @param missingExtra `extra_content` gắn vào tool call cũ mà adapter không còn nhớ (Gemini: chữ ký giả) */
+  def request(req: LlmRequest, defaultModel: String, missingExtra: Option[Json] = None): Json =
     val base = JsonObject(
       "model"       -> Json.fromString(req.model.getOrElse(defaultModel)),
-      "messages"    -> Json.arr(req.messages.map(message)*),
+      "messages"    -> Json.arr(req.messages.map(message(_, missingExtra))*),
       "temperature" -> Json.fromDoubleOrNull(req.temperature)
     )
     val withTools =
@@ -22,7 +36,7 @@ object OpenAiJson:
       else base.add("tools", Json.arr(req.tools.map(tool)*)).add("tool_choice", Json.fromString("auto"))
     Json.fromJsonObject(withTools)
 
-  def message(m: ChatMessage): Json = m match
+  def message(m: ChatMessage, missingExtra: Option[Json] = None): Json = m match
     case ChatMessage.System(c) => Json.obj("role" -> Json.fromString("system"), "content" -> Json.fromString(c))
     case ChatMessage.User(c)   => Json.obj("role" -> Json.fromString("user"), "content" -> Json.fromString(c))
     case ChatMessage.Assistant(c, calls) =>
@@ -32,12 +46,15 @@ object OpenAiJson:
         else
           base.add(
             "tool_calls",
-            Json.arr(calls.map { call =>
-              Json.obj(
+            Json.arr(calls.zipWithIndex.map { (call, i) =>
+              val fields = JsonObject(
                 "id"       -> Json.fromString(call.id),
                 "type"     -> Json.fromString("function"),
                 "function" -> Json.obj("name" -> Json.fromString(call.name), "arguments" -> Json.fromString(call.rawArguments))
               )
+              // Gemini chỉ cần chữ ký ở tool call đầu tiên của một lượt.
+              val extra = Option(extraByCall.get(call.id)).orElse(missingExtra.filter(_ => i == 0))
+              Json.fromJsonObject(extra.fold(fields)(fields.add("extra_content", _)))
             }*)
           )
       )
@@ -75,8 +92,10 @@ object OpenAiJson:
       calls = c.downField("tool_calls").values.toList.flatten.map { tc =>
                 val h    = tc.hcursor
                 val raw  = h.downField("function").downField("arguments").as[String].getOrElse("{}")
+                val id   = h.downField("id").as[String].getOrElse("")
+                h.downField("extra_content").focus.filter(_ => id.nonEmpty).foreach(extraByCall.put(id, _))
                 ToolCall(
-                  id = h.downField("id").as[String].getOrElse(""),
+                  id = id,
                   name = h.downField("function").downField("name").as[String].getOrElse(""),
                   arguments = arguments(raw),
                   rawArguments = raw

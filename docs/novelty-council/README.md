@@ -1,0 +1,24 @@
+# Hội đồng thẩm định tính mới: lần chạy thật ngày 05/12/2026
+
+Kết quả một lần chạy `MAHILO_EXAMPLE=novelty` bằng **Gemini thật** (gói miễn phí), không phải LLM giả lập.
+
+| File | Nội dung |
+|---|---|
+| [`bien-ban-2026-12-05.md`](bien-ban-2026-12-05.md) | Biên bản đầy đủ (`/api/novelty/transcript.md`): 31 ý kiến, 3 bản hồ sơ, 33 chữ ký |
+| [`board-2026-12-05.json`](board-2026-12-05.json) | Toàn bộ bảng dạng JSON (`/api/research/board`) |
+| [`novelty-council.png`](novelty-council.png) | Giao diện lúc ký hồ sơ v3 |
+
+**Diễn biến:** quan điểm (9) → phản biện vòng 1 (2) → phản hồi vòng 1 (9) → phản biện vòng 2 (2) → phản hồi vòng 2 (9)
+→ hồ sơ v1 (3 APPROVE, 8 OBJECT) → v2 (7 APPROVE, 4 OBJECT) → v3: **10 APPROVE, 1 OBJECT (ReviewerTwo)**. Đã hết 3 bản
+nên hội đồng kết thúc và **ghi nhận bất đồng**, không có đồng thuận.
+
+**Model được gán** (nhãn trên tab): Chair `gemini-3.1-flash-lite-preview`; ReviewerTwo, Writer `gemini-3-flash-preview`;
+PriorArtHunter, EvalDesigner, NoveltyScout `gemini-3.5-flash`; MasResearcher, HitlExpert `gemini-3.6-flash`;
+SoftwareArchitect, ProtocolExpert `gemini-3.5-flash-lite`; CscwResearcher `gemini-flash-lite-latest`;
+Practitioner, Ethicist `gemini-3.1-flash-lite`. Có 4 lần model hết quota ngày và adapter chuyển sang
+`gemini-3.1-flash-lite-preview` (3 lần từ `gemini-3.5-flash`, 1 lần từ `gemini-3.6-flash`); log server không ghi lần đó
+là của agent nào.
+
+**Giới hạn cần nói rõ khi trích dẫn:** các "chuyên gia" đều là model Gemini cỡ flash/lite, cùng đọc một gói bằng chứng
+(`modules/bootstrap/src/main/resources/novelty/evidence-pack.md`) nên cách chọn bằng chứng trong gói ảnh hưởng tới kết luận.
+Đây là một công cụ rà soát lập luận, không thay cho phản biện của người thật và không phải là thực nghiệm.
