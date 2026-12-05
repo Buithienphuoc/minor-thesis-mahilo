@@ -243,7 +243,9 @@ async function pollTraffic() {
   try { list = await api("/messages?limit=40"); } catch (_) { return; }
   const ol = $("#traffic");
   if (!list.length) {
-    const hint = state.review
+    const hint = typeof RS !== "undefined" && RS.board && !state.review
+      ? "Chưa có tin nào giữa các agent. Thử nhắn PI một hướng nghiên cứu, vd \"Làm mát bức xạ cho mái nhà ở TP.HCM có làm thành sản phẩm được không?\"."
+      : state.review
       ? "Chưa có tin nào giữa các agent. Thử nhắn Author: \"Viết app quản lý sinh viên\"."
       : "Chưa có tin nào giữa các agent. Thử nhắn dispatcher: \"Toilet nhà tôi bị tắc\".";
     if (!ol.children.length) ol.append(el("li", "empty", hint));
@@ -386,6 +388,7 @@ function prVersion() {
 function openPr(version) {
   if (!state.review || !state.review.versions.length) return;
   state.codeVersion = version === undefined ? null : version;
+  if (typeof closeResearch === "function") closeResearch();
   document.body.classList.add("pr-open");
   $("#prview").classList.remove("hidden");
   state.prKey = "";

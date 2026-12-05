@@ -113,7 +113,9 @@ Mọi kịch bản nghiên cứu dưới đây dùng chung một khung:
 
 Mỗi chuyên gia nên chạy bằng **một LLM khác nhau** (như dev team) để góc nhìn thật sự độc lập, không phải một model đóng nhiều vai.
 
-### 3.1 Hội đồng nghiên cứu liên ngành: từ lý thuyết đến sản phẩm (`MAHILO_EXAMPLE=research`) 📝 ưu tiên 1
+### 3.1 Hội đồng nghiên cứu liên ngành: từ lý thuyết đến sản phẩm (`MAHILO_EXAMPLE=research`) 🔄 ưu tiên 1
+
+Đã có bản LLM giả lập: mã ở `bootstrap/research/*`, test ở `ResearchSpec`, cách chạy ở User Guide mục 3c.
 
 Kịch bản chính của tài liệu này. Người dùng đưa một hướng nghiên cứu đã có lý thuyết; hội đồng tranh luận qua nhiều vòng và
 ra **hồ sơ "lý thuyết → sản phẩm"** có thể bắt tay làm ngay.

@@ -47,7 +47,7 @@ object ResearchScript:
         |Dự đoán: trời quang ở TP.HCM T_amb − T_sky ≈ 10–20 K (sa mạc 30–40 K); năng lượng làm lạnh theo ngày tương quan với T_amb − T_sky
         |chặt hơn với độ ẩm.""".stripMargin,
     "ComputerScientist" ->
-      """Đề xuất "bản sao số" để biến số đo thành con số tiết kiệm điện:
+      """Đề xuất "bản sao số" biến số đo thành con số tiết kiệm điện, phần cứng đo dưới 1,5 triệu đồng.
         |- Mô hình cân bằng nhiệt 1 chiều theo giờ, đầu vào thời tiết từ Open-Meteo (nhiệt độ, điểm sương, mây, bức xạ ngắn sóng).
         |- Bộ ghi: ESP32 + DS18B20 trên mặt mẫu và trong hộp + SHT31 (ẩm) + cảm biến hồng ngoại nhìn trời; ghi 1 phút/lần vào thẻ SD và MQTT.
         |- Bức xạ mặt trời: dùng dòng ngắn mạch của một tấm pin nhỏ làm đại lượng thay thế, hiệu chuẩn với trạm gần nhất.

@@ -123,7 +123,7 @@ sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"      # .env: MAHILO_LLM=fake
 - **Mỗi agent một tab**, mỗi tab một WebSocket `/ws/{agent}`, y như một terminal chạy `mahilo-connect`. Tab
   **xanh dương** là agent điều phối (Orchestration: `dispatcher`, `SalesAgent`), tab **xanh lá** là agent chuyên
   gia (Expert: `plumber`, `mold_specialist`, `ProductAgent`, `MarketingAgent`). Vai trò khai báo ở `AgentSpec.role`.
-- Mặc định (`MAHILO_EXAMPLE=all`) server nạp sẵn **cả hai bộ agent mẫu**, nên mở lên là có 6 tab để thử.
+- Mặc định (`MAHILO_EXAMPLE=all`) server nạp sẵn **mọi bộ agent mẫu** (dispatcher, team, devteam, research), nên mở lên là có đủ tab để thử.
 - Tab có tin mới mà bạn chưa xem sẽ hiện số đếm. Nút **⊞ Song song** xếp mọi agent cạnh nhau để xem chúng nói chuyện.
 - Cột phải **Luồng tin giữa agent** đọc `/messages`: thấy được `dispatcher → plumber`, `SalesAgent → ProductAgent`...
 - Agent chưa kích hoạt có nút **Kích hoạt** (gọi `POST /agents/{name}/activate`).
@@ -382,6 +382,67 @@ Mỗi provider cần key của nó (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMI
 đang dùng. Với LLM thật, code và review do model viết thật; bảng review và các tool (`submit_code`, `review_status`,
 `get_code`, `post_review`) giữ nguyên. Xem nhanh trạng thái bằng REST: `curl -s localhost:8000/api/devteam/review`.
 
+## 3c. Hội đồng nghiên cứu liên ngành: từ lý thuyết đến sản phẩm
+
+Dùng Mahilo để biến một hướng nghiên cứu **đã có lý thuyết nhưng chưa có sản phẩm** thành hồ sơ làm được ngay.
+Bảy agent tranh luận qua nhiều vòng và kết thúc bằng một **hồ sơ sản phẩm** đã được cả hội đồng ký duyệt.
+Thiết kế đầy đủ và các kịch bản khác: [scenarios.md](scenarios.md), mục 3.1.
+
+| Agent | Vai trò | Góc nhìn | Biến chọn LLM riêng |
+|-------|---------|----------|---------------------|
+| `PI` (xanh dương) | chủ nhiệm đề tài | điều phối các vòng, báo người dùng | `MAHILO_RESEARCH_PI_LLM` |
+| `Physicist` | chuyên gia | cân bằng năng lượng, bậc độ lớn, giới hạn lý thuyết | `MAHILO_RESEARCH_PHYSICIST_LLM` |
+| `Chemist` | chuyên gia | vật liệu, tổng hợp, độ bền, an toàn, giá nguyên liệu | `MAHILO_RESEARCH_CHEMIST_LLM` |
+| `Astronomer` | chuyên gia | khí quyển, bức xạ, quan sát, dữ liệu thiên văn công khai | `MAHILO_RESEARCH_ASTRONOMER_LLM` |
+| `ComputerScientist` | chuyên gia | mô phỏng, dữ liệu, phần cứng nhúng, phần mềm | `MAHILO_RESEARCH_CS_LLM` |
+| `Skeptic` | phản biện | giả định ngầm, thiếu đối chứng, prior art, không kiểm chứng được | `MAHILO_RESEARCH_SKEPTIC_LLM` |
+| `Engineer` | kỹ sư sản phẩm | MVP, vật tư, kế hoạch thí nghiệm, rủi ro, TRL | `MAHILO_RESEARCH_ENGINEER_LLM` |
+
+```
+người dùng ─► PI ─open_topic─► [bảng nghiên cứu: quan điểm]
+PI ─► Physicist, Chemist, Astronomer, ComputerScientist ─read_board, post_contribution─► PI
+PI ─board_status─► phản biện ─► Skeptic ─► PI ─► phản hồi ─► 4 ngành ─► PI
+PI ─► Engineer ─submit_artifact v1─► PI ─► ký duyệt ─► 4 ngành + Skeptic ─sign_off─► PI
+       ├─ có OBJECT ─► Engineer sửa ─► v2 ─► ký lại ... (lặp)
+       └─ tất cả APPROVE ─► contact_human: tóm tắt hồ sơ
+```
+
+Bảng nghiên cứu (`ResearchBoard`) tự chuyển giai đoạn khi đủ người nộp, nên điều kiện dừng nằm trong code chứ không
+nằm trong prompt: `board_status` luôn trả một dòng `NEXT:` nói PI phải nhờ ai làm gì. Chuyên gia chỉ được nhắn PI.
+Hồ sơ cuối luôn có 8 mục: mục tiêu, giả thuyết kiểm chứng được với ngưỡng khoá trước, thiết kế mẫu thử, vật tư và chi phí,
+kế hoạch theo tuần, phần mềm và dữ liệu, rủi ro, TRL.
+
+**Chạy (không cần API key):**
+
+```bash
+MAHILO_EXAMPLE=research MAHILO_LLM=fake sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"
+# mở http://localhost:8000/ui/
+```
+
+Nhắn vào tab **PI**: `Làm mát bức xạ thụ động ban ngày cho mái nhà ở TP.HCM có làm thành sản phẩm được không?`.
+Bảng **Hội đồng nghiên cứu** ở cột phải hiện giai đoạn và ai đã nộp gì (✓ đã nộp, ✗ OBJECT, … đang chờ). Nút
+**⚛ Hội đồng** (hoặc *Xem tranh luận & hồ sơ*) mở khung giữa: tab *Tranh luận* theo từng giai đoạn, tab *Hồ sơ vN* có
+chữ ký của từng người và nút diff với bản trước. Mỗi bản hồ sơ cũng hiện thành một tin trong tab Engineer, bấm để mở.
+
+Với LLM giả lập (`ResearchScript.scala`), đề tài là **làm mát bức xạ thụ động ban ngày (PDRC) bằng sơn BaSO₄ ở khí hậu
+nhiệt đới ẩm**: Physicist tính cân bằng công suất, Chemist chọn công thức sơn, Astronomer đưa vào cửa sổ khí quyển 8–13 µm
+và cảm biến nhìn thiên đỉnh, ComputerScientist đề xuất bản sao số và bộ ghi ESP32. Skeptic chỉ ra 5 lỗ hổng, mỗi ngành
+sửa luận điểm. Hồ sơ v1 bị Chemist (thiếu đo phổ phản xạ) và Skeptic (tiêu chí chưa khoá trước, thiếu hộp lặp) OBJECT,
+v2 được cả 5 người APPROVE. Mỗi lượt giả lập "suy nghĩ" 1,2 giây; đổi bằng `MAHILO_RESEARCH_FAKE_DELAY_MS`.
+
+**Mỗi thành viên một LLM** để góc nhìn thật sự độc lập (trang Settings, nhóm *Hội đồng nghiên cứu*, hoặc `.env`):
+
+```bash
+MAHILO_EXAMPLE=research
+MAHILO_LLM=gemini                               # mặc định cho ai không đặt riêng
+MAHILO_RESEARCH_PHYSICIST_LLM=anthropic
+MAHILO_RESEARCH_CHEMIST_LLM=openai:gpt-4o-mini
+MAHILO_RESEARCH_SKEPTIC_LLM=anthropic           # người phản biện nên dùng model mạnh nhất
+```
+
+Với LLM thật, người dùng nhắn PI bất kỳ hướng nghiên cứu nào; tool và bảng giữ nguyên. Xem nhanh trạng thái bằng REST:
+`curl -s localhost:8000/api/research/board`.
+
 ---
 
 ## 4. Dùng LLM thật
@@ -433,7 +494,7 @@ Tất cả biến môi trường của server:
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `MAHILO_EXAMPLE` | `all` | bộ agent: `all` (tất cả), `dispatcher` hoặc `team` |
+| `MAHILO_EXAMPLE` | `all` | bộ agent: `all` (tất cả), `dispatcher`, `team`, `devteam` hoặc `research` |
 | `MAHILO_LLM` | `openai` | `anthropic` (Claude), `openai`, `langchain4j`, `ollama`, `gemini`, hoặc `fake` / `scripted` (giả lập) |
 | `MAHILO_ENGINE` | `native` | engine mặc định của ví dụ dispatcher: `native` hoặc `langgraph4j` |
 | `OPENAI_API_KEY` | | key cho `openai`/`langchain4j` |
