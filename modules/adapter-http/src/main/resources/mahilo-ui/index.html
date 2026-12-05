@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MAHILO // GRID</title>
   <link rel="stylesheet" href="/ui/app.css">
+  <link rel="stylesheet" href="/ui/research.css">
 </head>
 <body>
   <div class="floor" aria-hidden="true"></div>
@@ -20,6 +21,7 @@
       <span class="pill" id="llm-pill">LLM: –</span>
     </div>
     <div class="actions">
+      <button class="btn ghost hidden" id="rs-btn" title="Tranh luận của hội đồng và các bản hồ sơ sản phẩm">⚛ Hội đồng</button>
       <button class="btn ghost hidden" id="pr-btn" title="Code của từng phiên bản và comment của reviewer">⟨/⟩ Code review</button>
       <button class="btn ghost" id="layout-btn" title="Xem một tab hoặc nhiều tab cạnh nhau">⊞ Song song</button>
       <button class="btn ghost" id="settings-btn">⚙ Settings</button>
@@ -47,7 +49,29 @@
       <ol class="pr-general" id="pr-general"></ol>
       <div class="pr-code" id="pr-code"></div>
     </section>
+    <section class="prview rsview hidden" id="rsview" aria-label="Hội đồng nghiên cứu">
+      <header class="pr-head rs-head">
+        <div class="pr-title">
+          <span class="role">Hội đồng nghiên cứu</span>
+          <h2 id="rs-title"></h2>
+          <nav class="v-tabs" id="rs-tabs" aria-label="Tranh luận và hồ sơ"></nav>
+        </div>
+        <div class="pr-actions">
+          <button class="btn ghost small hidden" id="rs-mode" type="button">Diff với bản trước</button>
+          <button class="btn ghost small" id="rs-close" type="button">← Về chat</button>
+        </div>
+      </header>
+      <p class="pr-changes" id="rs-deliverable"></p>
+      <div class="rs-body" id="rs-body"></div>
+    </section>
     <aside class="side">
+      <section class="research hidden" id="research" aria-live="polite">
+        <h2>Hội đồng nghiên cứu <span id="rs-status"></span></h2>
+        <ol class="rs-steps" id="rs-steps"></ol>
+        <p class="rs-question" id="rs-question"></p>
+        <table class="r-grid" id="rs-grid"></table>
+        <button class="btn small" id="rs-open" type="button">Xem tranh luận &amp; hồ sơ</button>
+      </section>
       <section class="review hidden" id="review" aria-live="polite">
         <h2>Code review <span class="r-status" id="review-status"></span></h2>
         <div class="r-author" id="review-author"></div>
@@ -98,5 +122,6 @@
   </template>
 
   <script src="/ui/app.js"></script>
+  <script src="/ui/research.js"></script>
 </body>
 </html>

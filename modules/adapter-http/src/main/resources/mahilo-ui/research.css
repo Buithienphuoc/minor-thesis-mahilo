@@ -1,0 +1,58 @@
+/* ---------- Hội đồng nghiên cứu (bộ agent research) ---------- */
+body.has-research .layout { grid-template-columns: 220px 1fr 380px; }
+.side { overflow-y: auto; }
+.research { padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 2px; --c: var(--warn); transition: border-color 0.3s, box-shadow 0.3s; }
+.research.done { --c: var(--expert); border-color: var(--expert); box-shadow: 0 0 22px var(--expert-glow); }
+.research.idle { --c: var(--muted); }
+.research h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; font: 600 12px var(--font); letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); }
+.research h2 span { font: 700 11px var(--mono); letter-spacing: 0.06em; color: var(--c); text-transform: none; }
+.rs-steps { list-style: none; display: flex; gap: 3px; margin: 0 0 8px; padding: 0; }
+.rs-steps li { flex: 1; padding: 3px 2px; text-align: center; font: 600 9.5px var(--mono); color: var(--muted); border: 1px solid var(--line); }
+.rs-steps li.past { color: var(--expert); border-color: color-mix(in srgb, var(--expert) 45%, transparent); }
+.rs-steps li.now { color: #1a1300; background: var(--warn); border-color: var(--warn); box-shadow: 0 0 8px rgba(255, 210, 63, 0.5); }
+.research.done .rs-steps li.now { background: var(--expert); border-color: var(--expert); box-shadow: 0 0 8px var(--expert-glow); }
+.rs-question { margin: 0 0 8px; font-size: 12px; color: var(--text); }
+.research .r-grid td.who .n { color: var(--expert); }
+.chip.DONE { color: var(--expert); border-color: var(--expert); }
+.chip.OBJECT { color: #1a0800; background: var(--err); border-color: var(--err); box-shadow: 0 0 8px var(--err-glow); }
+.chip.none { border-color: transparent; }
+.research .btn { --accent: var(--orch); width: 100%; }
+
+.rsview { --c: var(--warn); --g: rgba(255, 210, 63, 0.4); }
+body.rs-open .panels, body.rs-open .prview:not(.rsview) { display: none; }
+.rs-head { background: linear-gradient(90deg, rgba(255, 210, 63, 0.12), transparent 70%); align-items: flex-start; }
+.rs-head .pr-title { flex-direction: column; align-items: flex-start; gap: 6px; }
+.rs-head h2 { font-size: 14px; letter-spacing: 0.02em; line-height: 1.35; }
+.rs-head .v-tabs { flex-wrap: wrap; }
+.v-tabs button.on { border-color: var(--warn); color: var(--warn); box-shadow: 0 0 8px rgba(255, 210, 63, 0.35); }
+.rs-body { flex: 1; min-height: 0; overflow: auto; padding: 0 0 40px; }
+.rs-phase { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.rs-phase h3 { margin: 0 0 8px; font: 700 11px var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--warn); }
+.rs-phase .hint { margin: 0; font-size: 12px; color: var(--muted); }
+.rs-card { margin: 0 0 8px; padding: 8px 10px; background: rgba(4, 16, 28, 0.95); border: 1px solid var(--line); border-left: 3px solid var(--expert); }
+.rs-card.skeptic { border-left-color: var(--err); }
+.rs-card header { margin-bottom: 4px; font: 600 10.5px var(--mono); letter-spacing: 0.08em; color: var(--expert); }
+.rs-card.skeptic header { color: var(--err); }
+.rs-card .txt { white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; }
+.rs-card.fresh { animation: cmtIn 1.6s ease-out; }
+.rs-signs { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.rs-signs .cmt { margin: 0; }
+.cmt.OBJECT { border-left-color: var(--err); }
+.cmt.OBJECT .who .v { color: var(--err); }
+.cmt.pending { border-left-color: var(--muted); opacity: 0.6; }
+.cmt.pending .who .v { color: var(--muted); }
+.rs-doc { padding: 6px 20px 20px; font-size: 13px; line-height: 1.55; }
+.rs-doc h2 { font: 600 16px var(--font); color: #f1fbff; margin: 10px 0 6px; text-shadow: 0 0 8px rgba(255, 210, 63, 0.35); }
+.rs-doc h3 { font: 700 12px var(--mono); letter-spacing: 0.1em; color: var(--warn); margin: 14px 0 4px; }
+.rs-doc p, .rs-doc ul { margin: 0 0 6px; }
+.rs-doc ul { padding-left: 20px; }
+.rs-doc table { border-collapse: collapse; margin: 4px 0 8px; font-size: 12px; }
+.rs-doc th, .rs-doc td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; }
+.rs-doc th { color: var(--muted); font: 600 11px var(--mono); }
+.rs-doc.diff { padding: 6px 0 20px; font: 12.5px/1.55 var(--mono); }
+.rs-doc.diff .ln { grid-template-columns: 18px 1fr; white-space: pre-wrap; padding-left: 8px; }
+/* Hội đồng có 7 agent: 3 cột khi xem song song. */
+body.has-research .panels.split { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+.rs-signs .cmt .who { display: flex; justify-content: space-between; gap: 8px; }
+.rs-signs .cmt .who .v { float: none; white-space: nowrap; }
+.panels.split .composer input { min-width: 0; }
