@@ -33,6 +33,22 @@ class ConversationFlowSpec extends CatsEffectSuite:
       _   = assertEquals(ms.size, 2)
     yield ()
 
+  test("LLM ném lỗi: chat trả Failed, session không đổi, tin sau vẫn chạy") {
+    Ref.of[IO, Boolean](true).flatMap { failing =>
+      system(llm = FlakyLlmClient(failing, mahilo.bootstrap.DemoBrain.llm)).use { sys =>
+        for
+          r1     <- sys.mahilo.chat.chat(dispatcher, "Toilet nhà tôi bị tắc")
+          after1 <- sys.sessions.load(dispatcher)
+          _      <- failing.set(false)
+          r2     <- sys.mahilo.chat.chat(dispatcher, "Toilet nhà tôi bị tắc")
+        yield
+          assertEquals(r1, ChatOutcome.Failed(dispatcher, FlakyLlmClient.message))
+          assert(after1.messages.isEmpty, after1)
+          assert(r2.isInstanceOf[ChatOutcome.Replied], r2)
+      }
+    }
+  }
+
   test("kịch bản Dispatcher ↔ Plumber với engine gốc") {
     system().use(runScenario)
   }
