@@ -4,15 +4,15 @@ import cats.effect.{Deferred, ExitCode, IO, IOApp, Resource}
 import cats.syntax.all.*
 import dev.langchain4j.model.chat.ChatModel
 import mahilo.adapters.http.{HttpServer, WebSocketHumanGateway}
-import mahilo.adapters.langchain4j.{ChatModelFromLlmClient, LangChain4jLlmClient, LangChain4jModels, LangGraph4jEngine}
-import mahilo.adapters.llm.anthropic.{AnthropicLlmClient, AnthropicSettings}
-import mahilo.adapters.llm.openai.OpenAiCompatibleLlmClient
-import mahilo.adapters.local.{HmacEnvelopeSigner, InMemoryTelemetry}
+import scala.concurrent.duration.*
+import mahilo.adapters.langchain4j.{ChatModelFromLlmClient, LangChain4jModels, LangGraph4jEngine}
+import mahilo.adapters.local.{HmacEnvelopeSigner, InMemoryTelemetry, Script, ScriptedLlmClient}
 import mahilo.adapters.persistence.sqlite.{SqliteMessageStore, SqliteSessionRepository}
 import mahilo.adapters.remote.{RemoteAgentEngine, RemoteEngineRoutes, RemoteTurnRegistry}
 import mahilo.application.{Mahilo, MahiloConfig, MahiloPorts}
-import mahilo.application.port.out.{AgentEngine, EnvelopeSigner, LlmClient}
-import mahilo.application.service.AgentDefinition
+import mahilo.application.port.out.{AgentEngine, EnvelopeSigner, LlmClient, Telemetry}
+import mahilo.application.service.{AgentDefinition, ToolLoopEngine}
+import mahilo.bootstrap.devteam.{DevTeamBrain, DevTeamMember, DevTeamRoutes, DevTeamTemplates, ReviewBoard}
 import mahilo.bootstrap.settings.{RunningSetup, SettingsRoutes, SettingsStore}
 import mahilo.bootstrap.templates.{CentralizedTemplates, TeamOfAgentsTemplates}
 import mahilo.domain.AgentName
@@ -22,7 +22,7 @@ import mahilo.domain.AgentName
   * Đây là nơi DUY NHẤT biết hết các adapter. Đổi công nghệ = sửa vài dòng ở đây, lõi
   * không đổi. Cấu hình bằng biến môi trường:
   *
-  *   MAHILO_EXAMPLE      all (mặc định: mọi agent mẫu) | dispatcher | team   — chọn bộ agent (xem docs/user-guide.md)
+  *   MAHILO_EXAMPLE      all (mặc định: mọi agent mẫu) | dispatcher | team | devteam — chọn bộ agent (xem docs/user-guide.md)
   *   MAHILO_LLM          openai (mặc định) | anthropic (Claude) | langchain4j
   *                       | ollama (model chạy trên máy, miễn phí) | gemini (gói miễn phí của Google)
   *                       | fake hoặc scripted (không cần key, không cần mạng, "bộ não" giả lập)
@@ -44,6 +44,11 @@ import mahilo.domain.AgentName
   *   MAHILO_PYDANTICAI_URL    bật engine PydanticAI (service Python), vd http://localhost:8001
   *   MAHILO_PYDANTICAI_AGENTS agent nào dùng engine đó; mặc định "plumber" (dispatcher) / "ProductAgent" (team)
   *   MAHILO_PUBLIC_URL        URL engine dùng để gọi ngược về Mahilo, mặc định http://localhost:PORT
+  *
+  *   MAHILO_DEVTEAM_AUTHOR_LLM, MAHILO_DEVTEAM_BUGS_LLM, MAHILO_DEVTEAM_DESIGN_LLM, MAHILO_DEVTEAM_SECURITY_LLM
+  *                            LLM riêng cho từng thành viên dev team, dạng provider[:model]
+  *                            (vd anthropic, openai:gpt-4o-mini, gemini, ollama:qwen2.5:3b). Bỏ trống = MAHILO_LLM.
+  *   MAHILO_DEVTEAM_FAKE_DELAY_MS  với LLM giả lập: mỗi lượt dev team "suy nghĩ" bấy lâu (mặc định 1200)
   *
   * Các biến này cũng đọc được từ file `.env` ở thư mục chạy (xem `DotEnv` và `.env.example`).
   * Trang Settings của giao diện web (http://localhost:PORT/ui/) chỉnh được phần lớn các biến trên;
@@ -90,33 +95,20 @@ object ServerMain extends IOApp:
     val provider = env("MAHILO_LLM").getOrElse("openai").trim.toLowerCase
     val port     = env("PORT").flatMap(_.toIntOption).getOrElse(8000)
     val dbPath   = env("MAHILO_DB").getOrElse("mahilo.db")
-    val scripted = provider == "scripted" || provider == "fake"
-    // openai, ollama, gemini (và langchain4j, dùng preset openai) đều đi qua API kiểu OpenAI.
-    val preset   = OpenAiCompatiblePreset.byName(if provider == "langchain4j" then "openai" else provider)
-    val model    = env("MAHILO_LLM_MODEL").getOrElse(if provider == "anthropic" then "claude-opus-5-5" else preset.fold("")(_.defaultModel))
+    val scripted = LlmClients.isFake(provider)
+    val preset   = LlmClients.preset(provider)
+    val model    = env("MAHILO_LLM_MODEL").getOrElse(LlmClients.defaultModel(provider))
     val baseUrl  = preset.map(_.url(env))
 
-    def requireKey: IO[String] =
-      IO.fromOption(preset)(unknownProvider).flatMap(p => IO.fromEither(p.apiKey(env).left.map(IllegalStateException(_))))
-
-    def unknownProvider = IllegalArgumentException(
-      s"MAHILO_LLM không hợp lệ: '$provider' (dùng ${(OpenAiCompatiblePreset.all.map(_.name) ++ List("anthropic", "langchain4j", "fake")).mkString(" | ")})"
-    )
+    def requireKey: IO[String] = LlmClients.apiKey(provider, env)
 
     // ---- Port LlmClient ----
-    val llm: Resource[IO, LlmClient] = provider match
-      case _ if scripted => Resource.pure(DemoBrain.llm)
-      case "anthropic" =>
-        val key = IO.fromOption(env("ANTHROPIC_API_KEY"))(IllegalStateException("Thiếu ANTHROPIC_API_KEY (đặt trong biến môi trường hoặc file .env)"))
-        val settings = AnthropicSettings(
-          model = model,
-          effort = env("MAHILO_LLM_EFFORT"),
-          fallbacks = !env("MAHILO_LLM_FALLBACKS").contains("false")
-        )
-        Resource.eval(key).flatMap(k => AnthropicLlmClient.resource(settings, Some(k), env("MAHILO_ANTHROPIC_BASE_URL")))
-      case "langchain4j" => Resource.eval(requireKey).map(k => LangChain4jLlmClient(LangChain4jModels.openAi(k, model, baseUrl)))
-      case _ =>
-        Resource.eval(requireKey).map(k => OpenAiCompatibleLlmClient(k, model, baseUrl.getOrElse(OpenAiCompatiblePreset.OpenAi.baseUrl)))
+    // Bộ não giả lập: dev team có kịch bản riêng (cần bảng review), các agent khác dùng DemoBrain.
+    def fakeLlm(devTeam: DevTeamBrain): LlmClient =
+      ScriptedLlmClient(req => if devTeam.handles(Script.agentName(req)) then devTeam.reply(req) else DemoBrain.reply(req))
+
+    def llm(devTeam: DevTeamBrain): Resource[IO, LlmClient] =
+      if scripted then Resource.pure(fakeLlm(devTeam)) else LlmClients.resource(provider, model, baseUrl, env)
 
     // ---- Engine LangGraph4j: cần một ChatModel của LangChain4j ----
     def langGraphEngine(llm: LlmClient): Resource[IO, AgentEngine] =
@@ -159,17 +151,42 @@ object ServerMain extends IOApp:
         Example(agents, List(CentralizedTemplates.dispatcher.name))
       }
 
-    def buildExample(llm: LlmClient, registry: RemoteTurnRegistry): Resource[IO, Example] = example match
+    // ---- Dev team: tác giả + 3 reviewer, mỗi người có thể dùng một LLM riêng ----
+    def devTeamExample(board: ReviewBoard, brain: DevTeamBrain, telemetry: Telemetry): Resource[IO, Example] =
+      def memberLlm(m: DevTeamMember): Resource[IO, (Option[AgentEngine], String)] =
+        env(m.llmVar).flatMap(LlmChoice.parse) match
+          case None =>
+            Resource.pure((None, if scripted then s"giả lập · vai ${m.persona}" else s"$provider · $model"))
+          case Some(c) if LlmClients.isFake(c.provider) =>
+            Resource.pure((Some(ToolLoopEngine(fakeLlm(brain), telemetry)), s"giả lập · vai ${m.persona}"))
+          case Some(c) =>
+            val m2 = c.model.getOrElse(LlmClients.defaultModel(c.provider))
+            // MAHILO_LLM_BASE_URL chỉ áp cho đúng nhà cung cấp của MAHILO_LLM.
+            val url = if c.provider == provider then baseUrl else None
+            LlmClients.resource(c.provider, m2, url, env).map(cl => (Some(ToolLoopEngine(cl, telemetry)), s"${c.provider} · $m2"))
+      DevTeamTemplates.members.traverse(m => memberLlm(m).map(m -> _)).map { chosen =>
+        val byMember = chosen.toMap
+        val labels   = chosen.map((m, el) => m.name.value -> el._2).toMap
+        Example(
+          DevTeamTemplates.definitions(board, m => byMember(m)._1, m => byMember(m)._2),
+          DevTeamTemplates.startActive,
+          DevTeamRoutes(board, labels).routes
+        )
+      }
+
+    def buildExample(llm: LlmClient, registry: RemoteTurnRegistry, board: ReviewBoard, brain: DevTeamBrain, telemetry: Telemetry): Resource[IO, Example] = example match
       case "team"       => teamExample(llm, registry)
       case "dispatcher" => dispatcherExample(llm, registry)
-      // Cả hai bộ cùng lúc: tiện để thử trên giao diện web (mỗi agent một tab).
+      case "devteam"    => devTeamExample(board, brain, telemetry)
+      // Mọi bộ cùng lúc: tiện để thử trên giao diện web (mỗi agent một tab).
       case "all" =>
         for
-          d <- dispatcherExample(llm, registry)
-          t <- teamExample(llm, registry)
-        yield Example(d.agents ++ t.agents, d.startActive ++ t.startActive)
+          d  <- dispatcherExample(llm, registry)
+          t  <- teamExample(llm, registry)
+          dt <- devTeamExample(board, brain, telemetry)
+        yield Example(d.agents ++ t.agents ++ dt.agents, d.startActive ++ t.startActive ++ dt.startActive, dt.routes)
       case other =>
-        Resource.eval(IO.raiseError(IllegalArgumentException(s"MAHILO_EXAMPLE không hợp lệ: '$other' (dùng all | dispatcher | team)")))
+        Resource.eval(IO.raiseError(IllegalArgumentException(s"MAHILO_EXAMPLE không hợp lệ: '$other' (dùng all | dispatcher | team | devteam)")))
 
     val cliHint =
       if sys.props.getOrElse("os.name", "").toLowerCase.contains("win") then
@@ -180,12 +197,14 @@ object ServerMain extends IOApp:
 
     for
       startedAt <- Resource.eval(IO.realTime.map(_.toMillis))
-      llmClient <- llm
+      board     <- Resource.eval(ReviewBoard.make(DevTeamTemplates.reviewers.map(_.name.value)))
+      brain      = DevTeamBrain(board, env("MAHILO_DEVTEAM_FAKE_DELAY_MS").flatMap(_.toLongOption).getOrElse(1200L).millis)
+      llmClient <- llm(brain)
+      telemetry <- Resource.eval(InMemoryTelemetry.make)
       registry  <- Resource.eval(RemoteTurnRegistry.make)
-      ex        <- buildExample(llmClient, registry)
+      ex        <- buildExample(llmClient, registry, board, brain, telemetry)
       store     <- Resource.eval(SqliteMessageStore.make(dbPath))
       sessions  <- Resource.eval(SqliteSessionRepository.make(dbPath))
-      telemetry <- Resource.eval(InMemoryTelemetry.make)
       gateway   <- Resource.eval(WebSocketHumanGateway.make)
       ports      = MahiloPorts(llmClient, store, sessions, gateway, telemetry, signer)
       mahilo    <- Mahilo.resource(ex.agents, ex.startActive, ports, MahiloConfig())
@@ -196,7 +215,7 @@ object ServerMain extends IOApp:
       running    = RunningSetup(example, provider, if scripted then "" else model, safeMode, startedAt)
       settings   = SettingsRoutes(settingsStore, running, restart, env("MAHILO_ADMIN_TOKEN"))
       server    <- HttpServer.resource(mahilo, gateway, "0.0.0.0", port,
-                     extraRoutes = RemoteEngineRoutes(registry).routes <+> settings.routes)
+                     extraRoutes = RemoteEngineRoutes(registry).routes <+> settings.routes <+> ex.routes)
       _         <- Resource.eval(IO.println(
                      s"Ví dụ: $example  •  LLM: $provider${if scripted then "" else s" ($model)"}  •  agent: ${ex.agents.map(_.spec.name.value).mkString(", ")}  •  active: ${ex.startActive.map(_.value).mkString(", ")}\n" +
                        s"Giao diện web: http://localhost:$port/ui/  •  HTTP: ${server.baseUri}  •  WebSocket: ws://localhost:$port/ws/<agent>  •  CLI: $cliHint"

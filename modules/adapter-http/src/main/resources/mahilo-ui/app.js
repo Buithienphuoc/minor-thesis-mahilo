@@ -17,7 +17,15 @@ const state = {
   split: false,
   restarting: false,
   seenMessages: new Set(),
+  loggedMessages: new Set(), // tin giữa agent đã ghi vào tab của người gửi/nhận
   settings: null,
+  review: null,              // bảng code review của bộ dev team (null = bộ agent không có)
+  reviewSeen: new Set(),     // "v1:BugReviewer" đã hiện, để nháy ô mới
+  codeVersion: null,         // phiên bản đang xem trong PR view (null = luôn theo bản mới nhất)
+  diffMode: true,            // PR view: diff với bản trước (true) hay toàn bộ code (false)
+  prKey: "",                 // dữ liệu PR view đã vẽ, để không vẽ lại (mất vị trí cuộn) khi không có gì mới
+  seenComments: new Set(),   // comment đã hiện, để nháy và cuộn tới comment mới
+  announcedVersions: new Set(), // "1:v2" đã báo trong tab Author
 };
 
 const wsUrl = (agent) => `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/${encodeURIComponent(agent)}`;
@@ -101,6 +109,7 @@ function ensureView(agent) {
 
 function select(name) {
   if (!name) return;
+  closePr();
   state.selected = name;
   const v = state.views.get(name);
   if (v) { v.unread = 0; v.input.focus({ preventScroll: true }); }
@@ -234,9 +243,13 @@ async function pollTraffic() {
   try { list = await api("/messages?limit=40"); } catch (_) { return; }
   const ol = $("#traffic");
   if (!list.length) {
-    if (!ol.children.length) ol.append(el("li", "empty", "Chưa có tin nào giữa các agent. Thử nhắn dispatcher: \"Toilet nhà tôi bị tắc\"."));
+    const hint = state.review
+      ? "Chưa có tin nào giữa các agent. Thử nhắn Author: \"Viết app quản lý sinh viên\"."
+      : "Chưa có tin nào giữa các agent. Thử nhắn dispatcher: \"Toilet nhà tôi bị tắc\".";
+    if (!ol.children.length) ol.append(el("li", "empty", hint));
     return;
   }
+  logPeerMessages(list);
   const fresh = new Set(list.map((m) => m.message_id).filter((id) => !state.seenMessages.has(id)));
   ol.replaceChildren();
   for (const m of list) {
@@ -248,6 +261,251 @@ async function pollTraffic() {
     ol.append(li);
   }
   for (const id of list.map((m) => m.message_id)) state.seenMessages.add(id);
+}
+
+/** Ghi tin giữa agent vào tab của người gửi (→) và người nhận (←), theo thứ tự thời gian. */
+function logPeerMessages(list) {
+  const fresh = list.filter((m) => !state.loggedMessages.has(m.message_id)).sort((a, b) => a.timestamp - b.timestamp);
+  for (const m of fresh) {
+    state.loggedMessages.add(m.message_id);
+    const from = state.views.get(m.sender);
+    const to = state.views.get(m.recipient);
+    const at = new Date(m.timestamp * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    if (from) addPeer(from, "out", `Gửi ${m.recipient}`, m.payload, at);
+    if (to) addPeer(to, "in", `Từ ${m.sender}`, m.payload, at);
+  }
+}
+
+function addPeer(v, dir, who, text, at) {
+  const li = el("li", `msg peer ${dir}`);
+  li.append(el("span", "meta", `${dir === "out" ? "→" : "←"} ${who} · ${at}`), document.createTextNode(text));
+  if (v.thinking) v.log.insertBefore(li, v.thinking); else v.log.append(li);
+  scrollDown(v);
+}
+
+// ---------------------------------------------------------------- Code review (bộ dev team)
+
+const REVIEW_STATUS = {
+  idle: "chưa bắt đầu", in_review: "đang review", changes_requested: "cần sửa", approved: "✓ cả team approve",
+};
+const VERDICT_MARK = { APPROVE: "✓", REQUEST_CHANGES: "✗" };
+
+async function pollReview() {
+  let r;
+  try {
+    const res = await fetch("/api/devteam/review");
+    if (res.status === 404) { showReview(null); return; }
+    r = await res.json();
+  } catch (_) { return; }
+  showReview(r);
+}
+
+function showReview(r) {
+  state.review = r;
+  document.body.classList.toggle("has-review", !!r);
+  $("#review").classList.toggle("hidden", !r);
+  if (!r) { $("#pr-btn").classList.add("hidden"); closePr(); return; }
+  const box = $("#review");
+  box.className = `review ${r.status}`;
+  $("#review-status").textContent = REVIEW_STATUS[r.status] || r.status;
+  const latest = r.versions[r.versions.length - 1];
+  const author = $("#review-author");
+  author.replaceChildren(el("b", null, r.author.name), document.createTextNode(` · ${r.author.llm}`));
+  if (latest) author.append(document.createTextNode(` · StudentApp v${latest.version} · ${latest.reviews.length}/${r.reviewers.length} đã review`));
+
+  const grid = $("#review-grid");
+  grid.replaceChildren();
+  const head = el("tr");
+  head.append(el("th", null, "Reviewer"));
+  for (const v of r.versions) head.append(el("th", null, `v${v.version}`));
+  if (!r.versions.length) head.append(el("th", null, "–"));
+  grid.append(head);
+  for (const rv of r.reviewers) {
+    const tr = el("tr");
+    const who = el("td", "who");
+    who.append(el("span", "n", rv.name), el("span", "l", rv.llm));
+    tr.append(who);
+    for (const v of r.versions) {
+      const review = v.reviews.find((x) => x.reviewer === rv.name);
+      const td = el("td");
+      const key = `${r.review_id}:v${v.version}:${rv.name}`;
+      let chip;
+      if (review) {
+        chip = el("span", `chip ${review.verdict}`, VERDICT_MARK[review.verdict] || "?");
+        chip.title = review.comments;
+        if (!state.reviewSeen.has(key) && state.reviewSeen.size) chip.classList.add("fresh");
+        state.reviewSeen.add(key);
+      } else {
+        chip = el("span", `chip ${v === latest ? "wait" : ""}`, "…");
+        chip.title = "Chưa review";
+      }
+      td.append(chip);
+      tr.append(td);
+    }
+    if (!r.versions.length) tr.append(el("td", null, ""));
+    grid.append(tr);
+  }
+  $("#review-open").disabled = !latest;
+  $("#pr-btn").classList.remove("hidden");
+  announceVersions(r);
+  renderPr();
+}
+
+// ---------------------------------------------------------------- PR view: code + diff + comment theo dòng
+
+/** "[L12] ..." hoặc "[L12-14] ..." → {from, to, text}; dòng không có [L..] là comment chung. */
+function parseComments(text) {
+  return text.split("\n").filter((l) => l.trim()).map((line) => {
+    const m = /^\s*\[L(\d+)(?:\s*-\s*L?(\d+))?\]\s*(.*)$/.exec(line);
+    return m ? { from: +m[1], to: +(m[2] || m[1]), text: m[3] } : { from: null, to: null, text: line.trim() };
+  });
+}
+
+/** Diff theo dòng (LCS): [{type: "same"|"add"|"del", text, oldNo, newNo}]. Code chỉ vài trăm dòng nên O(n·m) là đủ. */
+function diffLines(a, b) {
+  const n = a.length, m = b.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { out.push({ type: "same", text: b[j], oldNo: i + 1, newNo: j + 1 }); i++; j++; }
+    else if (j < m && (i >= n || dp[i][j + 1] >= dp[i + 1][j])) { out.push({ type: "add", text: b[j], newNo: j + 1 }); j++; }
+    else { out.push({ type: "del", text: a[i], oldNo: i + 1 }); i++; }
+  }
+  return out;
+}
+
+function prVersion() {
+  const r = state.review;
+  if (!r || !r.versions.length) return null;
+  return r.versions.find((v) => v.version === state.codeVersion) || r.versions[r.versions.length - 1];
+}
+
+function openPr(version) {
+  if (!state.review || !state.review.versions.length) return;
+  state.codeVersion = version === undefined ? null : version;
+  document.body.classList.add("pr-open");
+  $("#prview").classList.remove("hidden");
+  state.prKey = "";
+  renderPr();
+}
+
+function closePr() {
+  document.body.classList.remove("pr-open");
+  $("#prview").classList.add("hidden");
+}
+
+function commentBox(rv, review, c, fresh) {
+  const box = el("div", `cmt ${review.verdict}${fresh ? " fresh" : ""}`);
+  const who = el("span", "who", `${rv.name} · ${rv.llm}${c.from ? ` · dòng ${c.from}${c.to !== c.from ? `–${c.to}` : ""}` : ""}`);
+  who.append(el("span", "v", review.verdict === "APPROVE" ? "✓ APPROVE" : "✗ REQUEST CHANGES"));
+  box.append(who, document.createTextNode(c.text));
+  return box;
+}
+
+function renderPr() {
+  if ($("#prview").classList.contains("hidden")) return;
+  const r = state.review;
+  const cur = prVersion();
+  if (!r || !cur) return;
+  const prev = r.versions.find((v) => v.version === cur.version - 1);
+  const diff = state.diffMode && !!prev;
+  const key = JSON.stringify([r.review_id, cur.version, cur.reviews, diff, r.versions.length]);
+  if (key === state.prKey) return;
+  state.prKey = key;
+
+  // Tab phiên bản: đỏ = có người yêu cầu sửa, xanh = cả team approve.
+  const tabs = $("#pr-versions");
+  tabs.replaceChildren();
+  for (const v of r.versions) {
+    const done = v.reviews.length === r.reviewers.length;
+    const ok = done && v.reviews.every((x) => x.verdict === "APPROVE");
+    const changes = v.reviews.some((x) => x.verdict === "REQUEST_CHANGES");
+    const b = el("button", `btn ghost small ${v === cur ? "on" : ""} ${ok ? "APPROVED" : changes ? "CHANGES" : ""}`, `v${v.version}${ok ? " ✓" : changes ? " ✗" : ""}`);
+    b.type = "button";
+    b.addEventListener("click", () => { state.codeVersion = v.version; renderPr(); });
+    tabs.append(b);
+  }
+  $("#pr-title").textContent = `StudentApp v${cur.version}`;
+  $("#pr-mode").textContent = state.diffMode ? "Xem toàn bộ code" : "Diff với bản trước";
+  $("#pr-mode").disabled = !prev;
+  const changes = $("#pr-changes");
+  changes.replaceChildren(el("b", null, `${r.author.name} (${r.author.llm}) viết v${cur.version}: `), document.createTextNode(cur.changes));
+
+  // Comment: gắn theo dòng kết thúc của khoảng [Lfrom-to]; comment không có số dòng lên đầu.
+  const byLine = new Map();
+  const highlighted = new Set();
+  const general = $("#pr-general");
+  general.replaceChildren();
+  let firstFresh = null;
+  for (const rv of r.reviewers) {
+    const review = cur.reviews.find((x) => x.reviewer === rv.name);
+    if (!review) continue;
+    parseComments(review.comments).forEach((c, i) => {
+      const ckey = `${r.review_id}:${cur.version}:${rv.name}:${i}`;
+      const fresh = !state.seenComments.has(ckey) && state.seenComments.size > 0;
+      state.seenComments.add(ckey);
+      const box = commentBox(rv, review, c, fresh);
+      if (fresh && !firstFresh) firstFresh = box;
+      if (c.from) {
+        for (let n = c.from; n <= c.to; n++) highlighted.add(n);
+        if (!byLine.has(c.to)) byLine.set(c.to, []);
+        byLine.get(c.to).push(box);
+      } else {
+        const li = el("li");
+        li.append(box);
+        general.append(li);
+      }
+    });
+  }
+
+  const lines = cur.code.split("\n");
+  const rows = diff ? diffLines(prev.code.split("\n"), lines) : lines.map((t, i) => ({ type: "same", text: t, oldNo: null, newNo: i + 1 }));
+  const code = $("#pr-code");
+  code.replaceChildren();
+  for (const row of rows) {
+    const cls = ["ln", row.type === "same" ? "" : row.type];
+    if (row.newNo && highlighted.has(row.newNo)) cls.push("hl");
+    if (/^\/\/ =====/.test(row.text)) cls.push("file");
+    const div = el("div", cls.join(" ").trim());
+    div.append(
+      el("span", "no old", diff && row.oldNo ? String(row.oldNo) : ""),
+      el("span", "no new", row.newNo ? String(row.newNo) : ""),
+      el("span", "sign", row.type === "add" ? "+" : row.type === "del" ? "−" : " "),
+      el("span", "src", row.text || " ")
+    );
+    code.append(div);
+    if (row.newNo && byLine.has(row.newNo)) for (const box of byLine.get(row.newNo)) code.append(box);
+  }
+  if (firstFresh) firstFresh.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+/** Mỗi khi Author đẩy phiên bản mới: ghi một tin vào tab Author, bấm vào để mở code bản đó. */
+function announceVersions(r) {
+  const author = state.views.get(r.author.name);
+  for (const v of r.versions) {
+    const key = `${r.review_id}:v${v.version}`;
+    if (state.announcedVersions.has(key)) continue;
+    state.announcedVersions.add(key);
+    const prev = r.versions.find((x) => x.version === v.version - 1);
+    const n = v.code.split("\n").length;
+    let stat = `${n} dòng`;
+    if (prev) {
+      const d = diffLines(prev.code.split("\n"), v.code.split("\n"));
+      stat = `+${d.filter((x) => x.type === "add").length} −${d.filter((x) => x.type === "del").length} dòng so với v${prev.version}`;
+    }
+    if (author) {
+      const li = el("li", "msg agent code-note");
+      li.append(el("span", "meta", `${r.author.name} · submit_code · ${now()}`),
+        document.createTextNode(`📝 Đã viết StudentApp v${v.version} (${stat}). Bấm để xem code và comment.`));
+      li.append(el("pre", null, v.code.split("\n").slice(0, 9).join("\n")));
+      li.addEventListener("click", () => openPr(v.version));
+      if (author.thinking) author.log.insertBefore(li, author.thinking); else author.log.append(li);
+      scrollDown(author);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- Trạng thái server
@@ -410,6 +668,7 @@ async function restartServer() {
   await loadAgents();
   for (const v of state.views.values()) if (!v.ws) connect(v);
   state.seenMessages.clear();
+  pollReview();
 }
 
 function openSettings() {
@@ -433,6 +692,10 @@ async function main() {
   $("#settings-close").addEventListener("click", () => $("#settings").classList.add("hidden"));
   $("#settings").addEventListener("click", (e) => { if (e.target.id === "settings") $("#settings").classList.add("hidden"); });
   $("#settings-save").addEventListener("click", saveSettings);
+  $("#review-open").addEventListener("click", () => openPr());
+  $("#pr-btn").addEventListener("click", () => (document.body.classList.contains("pr-open") ? closePr() : openPr()));
+  $("#pr-close").addEventListener("click", closePr);
+  $("#pr-mode").addEventListener("click", () => { state.diffMode = !state.diffMode; renderPr(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#settings").classList.add("hidden"); });
   window.addEventListener("focus", () => { const v = state.views.get(state.selected); if (v) { v.unread = 0; updateFlags(); } });
   if (new URLSearchParams(location.search).get("split") === "1") toggleSplit();
@@ -440,8 +703,9 @@ async function main() {
   await pollHealth();
   await loadSettings().catch(() => {});
   await loadAgents().catch((e) => { $("#panels").append(el("p", "hint", `Không tải được danh sách agent: ${e.message}`)); });
+  await pollReview();
   pollTraffic();
-  setInterval(() => { if (!state.restarting) { pollHealth(); pollTraffic(); } }, 1500);
+  setInterval(() => { if (!state.restarting) { pollHealth(); pollTraffic(); pollReview(); } }, 1500);
   setInterval(() => { if (!state.restarting) loadAgents().catch(() => {}); }, 4000);
 }
 

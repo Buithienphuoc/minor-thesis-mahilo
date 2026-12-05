@@ -22,7 +22,29 @@ object Script:
   def say(text: String): IO[LlmReply] = IO.pure(LlmReply(Some(text)))
 
   private val counter = java.util.concurrent.atomic.AtomicInteger(0)
-  def call(tool: String, args: (String, String)*): IO[LlmReply] =
+
+  /** Một lời gọi tool. */
+  def call(tool: String, args: (String, String)*): IO[LlmReply] = calls(tool -> args.toMap)
+
+  /** Nhiều lời gọi tool trong cùng một câu trả lời (LLM thật cũng làm vậy, vd hỏi 3 agent một lúc). */
+  def calls(requests: (String, Map[String, String])*): IO[LlmReply] =
+    IO.pure(LlmReply(None, requests.toList.map((tool, args) => toolCall(tool, args.toList))))
+
+  private def toolCall(tool: String, args: List[(String, String)]): ToolCall =
     val id   = s"call_${counter.incrementAndGet()}"
-    val json = args.map((k, v) => s"\"$k\":\"${v.replace("\"", "\\\"")}\"").mkString("{", ",", "}")
-    IO.pure(LlmReply(None, List(ToolCall(id, tool, args.toMap, json))))
+    val json = args.map((k, v) => s"${jsonString(k)}:${jsonString(v)}").mkString("{", ",", "}")
+    ToolCall(id, tool, args.toMap, json)
+
+  /** Chuỗi JSON hợp lệ cả khi giá trị có xuống dòng, dấu nháy, backslash (vd một đoạn code). */
+  private def jsonString(s: String): String =
+    val sb = StringBuilder("\"")
+    s.foreach {
+      case '"'  => sb ++= "\\\""
+      case '\\' => sb ++= "\\\\"
+      case '\n' => sb ++= "\\n"
+      case '\r' => sb ++= "\\r"
+      case '\t' => sb ++= "\\t"
+      case c if c < ' ' => sb ++= f"\\u${c.toInt}%04x"
+      case c    => sb += c
+    }
+    (sb += '"').result()
