@@ -12,5 +12,6 @@ final case class MahiloConfig(
     retryDelay: FiniteDuration = 1.second,
     policyHistorySize: Int = 10,
     policies: PolicySet = StandardPolicies.all, // 4 policy mặc định, đều tắt
-    policyJudgeModel: Option[String] = None
+    policyJudgeModel: Option[String] = None,
+    deliveryWorkers: Int = 1 // số fiber phân phối tin chạy song song; mỗi agent vẫn chỉ xử lý một tin một lúc (Mutex)
 )

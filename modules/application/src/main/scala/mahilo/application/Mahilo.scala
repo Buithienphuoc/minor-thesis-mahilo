@@ -49,6 +49,7 @@ object Mahilo:
       _          <- Resource.eval(startActive.traverse_(runtime.activate))
       // Khởi động lại sau sự cố: đánh thức agent nào còn tin pending trong store.
       _          <- Resource.eval(ports.store.recipientsWithPending.flatMap(_.toList.traverse_(wakeUp)))
-      _          <- DeliveryWorker.run(queue, runtime).background
+      // Nhiều worker = nhiều agent "suy nghĩ" cùng lúc (LLM chậm thì rất đáng); khoá theo agent giữ thứ tự tin của từng agent.
+      _          <- (1 to config.deliveryWorkers.max(1)).toList.traverse_(_ => DeliveryWorker.run(queue, runtime).background)
       admin       = AdminService(runtime, policies)
     yield Mahilo(runtime, runtime, admin, ObservationService(directory, ports.store, ports.telemetry, policies))

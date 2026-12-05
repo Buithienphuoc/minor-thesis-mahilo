@@ -87,6 +87,15 @@ Luồng: `submit_code` v1 → nhờ 3 reviewer → mỗi reviewer `get_code` →
 Điểm đáng học: **"bảng" dùng chung** (`ReviewBoard`) giữ trạng thái có cấu trúc, còn tin nhắn vẫn đi qua Mahilo; vòng lặp có
 **điều kiện dừng** rõ (cả ba approve). Mẫu này được tái dùng cho các kịch bản nghiên cứu bên dưới.
 
+### 2.3b Hội đồng thẩm định tính mới của chính Mahilo (`MAHILO_EXAMPLE=novelty`) ✅
+
+Mã: `bootstrap/novelty/*`. 13 agent: `Chair`, 9 chuyên gia (hệ đa agent, HCI/HITL, CSCW, kiến trúc phần mềm, giao thức
+MCP/A2A, rà soát tài liệu, thiết kế đánh giá, thực tế ngành, đạo đức), 2 người phản biện (`ReviewerTwo`, `PriorArtHunter`)
+và `Writer`. Đọc chung một gói bằng chứng đã kiểm nguồn, tranh luận quan điểm → N vòng phản biện ↔ phản hồi → hồ sơ bằng
+chứng → ký duyệt; hết số bản mà còn OBJECT thì ghi nhận bất đồng. Với LLM thật, mỗi thành viên chạy qua `BoardTurnEngine`
+(một lời gọi LLM mỗi lượt, tự nộp lên bảng). Lần chạy thật đầu tiên: [docs/novelty-council](novelty-council/README.md).
+Hướng dẫn: [user guide, mục 3d](user-guide.md#3d-hội-đồng-thẩm-định-tính-mới-mahilo-có-đủ-mới-để-qua-q1-không).
+
 ### 2.4 Phòng khám ảo (repo `LangGraphLangChainScalaDemo`) ✅, chưa dùng Mahilo
 
 Không chạy trên Mahilo: một agent LangChain4j + graph LangGraph4j (phân loại ý định, triage, đặt lịch, RAG tài liệu y tế,

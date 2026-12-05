@@ -14,6 +14,7 @@ import mahilo.application.port.out.{AgentEngine, EnvelopeSigner, LlmClient, Tele
 import mahilo.application.service.{AgentDefinition, ToolLoopEngine}
 import mahilo.bootstrap.devteam.{DevTeamBrain, DevTeamRoutes, DevTeamTemplates, ReviewBoard}
 import mahilo.bootstrap.research.{ResearchBoard, ResearchBrain, ResearchRoutes, ResearchTemplates}
+import mahilo.bootstrap.novelty.{BoardTurnEngine, NoveltyBoard, NoveltyBrain, NoveltyCouncil, NoveltyRoutes}
 import mahilo.bootstrap.settings.{RunningSetup, SettingsRoutes, SettingsStore}
 import mahilo.bootstrap.templates.{CentralizedTemplates, TeamOfAgentsTemplates}
 import mahilo.domain.AgentName
@@ -23,7 +24,7 @@ import mahilo.domain.AgentName
   * Đây là nơi DUY NHẤT biết hết các adapter. Đổi công nghệ = sửa vài dòng ở đây, lõi
   * không đổi. Cấu hình bằng biến môi trường:
   *
-  *   MAHILO_EXAMPLE      all (mặc định: mọi agent mẫu) | dispatcher | team | devteam | research — chọn bộ agent
+  *   MAHILO_EXAMPLE      all (mặc định: mọi agent mẫu) | dispatcher | team | devteam | research | novelty — chọn bộ agent
   *                       (xem docs/user-guide.md và docs/scenarios.md)
   *   MAHILO_LLM          openai (mặc định) | anthropic (Claude) | langchain4j
   *                       | ollama (model chạy trên máy, miễn phí) | gemini (gói miễn phí của Google)
@@ -55,6 +56,15 @@ import mahilo.domain.AgentName
   *   MAHILO_RESEARCH_{PI,PHYSICIST,CHEMIST,ASTRONOMER,CS,SKEPTIC,ENGINEER}_LLM
   *                            LLM riêng cho từng thành viên hội đồng nghiên cứu, dạng provider[:model]. Bỏ trống = MAHILO_LLM.
   *   MAHILO_RESEARCH_FAKE_DELAY_MS với LLM giả lập: mỗi lượt hội đồng "suy nghĩ" bấy lâu (mặc định 1200)
+  *
+  *   MAHILO_NOVELTY_<GHẾ>_LLM  LLM riêng cho từng ghế hội đồng thẩm định tính mới (CHAIR, MAS, HITL, CSCW, ARCH, PROTO,
+  *                            SCOUT, EVAL, PRACT, ETHICS, R2, PRIOR, WRITER), dạng provider[:model]. Bỏ trống = MAHILO_LLM.
+  *   MAHILO_NOVELTY_ROUNDS    số vòng phản biện ↔ phản hồi (mặc định 2)
+  *   MAHILO_NOVELTY_MAX_VERSIONS số bản hồ sơ tối đa trước khi kết thúc và ghi nhận bất đồng (mặc định 3)
+  *   MAHILO_NOVELTY_EVIDENCE  file gói bằng chứng thay cho bản đóng gói (resources/novelty/evidence-pack.md)
+  *   MAHILO_LLM_MIN_INTERVAL_MS khoảng cách tối thiểu giữa hai lời gọi LLM (giữ dưới giới hạn RPM của gói miễn phí)
+  *   MAHILO_DELIVERY_WORKERS  số agent được xử lý tin cùng lúc (mặc định 1: lần lượt từng agent như Mahilo Python)
+  *   MAHILO_LLM_FALLBACK_MODELS model dự phòng (cùng nhà cung cấp, cách nhau dấu phẩy) khi model chính quá tải / hết quota
   *
   * Các biến này cũng đọc được từ file `.env` ở thư mục chạy (xem `DotEnv` và `.env.example`).
   * Trang Settings của giao diện web (http://localhost:PORT/ui/) chỉnh được phần lớn các biến trên;
@@ -110,11 +120,12 @@ object ServerMain extends IOApp:
 
     // ---- Port LlmClient ----
     // Bộ não giả lập: dev team và hội đồng nghiên cứu có kịch bản riêng (cần bảng của mình), các agent khác dùng DemoBrain.
-    def fakeLlm(devTeam: DevTeamBrain, research: ResearchBrain): LlmClient =
+    def fakeLlm(devTeam: DevTeamBrain, research: ResearchBrain, novelty: NoveltyBrain): LlmClient =
       ScriptedLlmClient { req =>
         val agent = Script.agentName(req)
         if devTeam.handles(agent) then devTeam.reply(req)
         else if research.handles(agent) then research.reply(req)
+        else if example == "novelty" && novelty.handles(agent) then novelty.reply(req)
         else DemoBrain.reply(req)
       }
 
@@ -200,11 +211,30 @@ object ServerMain extends IOApp:
         )
       }
 
-    def buildExample(llm: LlmClient, registry: RemoteTurnRegistry, board: ReviewBoard, researchBoard: ResearchBoard, fake: LlmClient, telemetry: Telemetry): Resource[IO, Example] = example match
+    // ---- Hội đồng thẩm định tính mới: Chair + 9 chuyên gia + 2 phản biện + Writer ----
+    // Với LLM thật, mỗi thành viên (trừ Chair) chạy qua BoardTurnEngine: một lời gọi LLM mỗi lượt, tự nộp lên bảng.
+    def noveltyExample(board: NoveltyBoard, llm: LlmClient, fake: LlmClient, telemetry: Telemetry): Resource[IO, Example] =
+      NoveltyCouncil.members.traverse(m => memberLlm(m.llmVar, m.persona, fake, telemetry).map(m -> _)).map { chosen =>
+        val byMember = chosen.toMap
+        val labels   = chosen.map((m, el) => m.name.value -> el._2).toMap
+        def engine(m: mahilo.bootstrap.research.ResearchMember): Option[AgentEngine] =
+          val own = byMember(m)._1
+          if scripted || m == NoveltyCouncil.chair then own
+          else Some(BoardTurnEngine(own.getOrElse(ToolLoopEngine(llm, telemetry)), board, m.name.value))
+        Example(
+          NoveltyCouncil.definitions(board, engine, m => byMember(m)._2),
+          NoveltyCouncil.startActive,
+          NoveltyRoutes(board, labels).routes
+        )
+      }
+
+    def buildExample(llm: LlmClient, registry: RemoteTurnRegistry, board: ReviewBoard, researchBoard: ResearchBoard, noveltyBoard: NoveltyBoard, fake: LlmClient, telemetry: Telemetry): Resource[IO, Example] = example match
       case "team"       => teamExample(llm, registry)
       case "dispatcher" => dispatcherExample(llm, registry)
       case "devteam"    => devTeamExample(board, fake, telemetry)
       case "research"   => researchExample(researchBoard, fake, telemetry)
+      // Không nằm trong "all": cùng API bảng với hội đồng nghiên cứu, và nên chạy với LLM thật.
+      case "novelty"    => noveltyExample(noveltyBoard, llm, fake, telemetry)
       // Mọi bộ cùng lúc: tiện để thử trên giao diện web (mỗi agent một tab).
       case "all" =>
         for
@@ -218,7 +248,7 @@ object ServerMain extends IOApp:
           dt.routes <+> rs.routes
         )
       case other =>
-        Resource.eval(IO.raiseError(IllegalArgumentException(s"MAHILO_EXAMPLE không hợp lệ: '$other' (dùng all | dispatcher | team | devteam | research)")))
+        Resource.eval(IO.raiseError(IllegalArgumentException(s"MAHILO_EXAMPLE không hợp lệ: '$other' (dùng all | dispatcher | team | devteam | research | novelty)")))
 
     val cliHint =
       if sys.props.getOrElse("os.name", "").toLowerCase.contains("win") then
@@ -231,19 +261,25 @@ object ServerMain extends IOApp:
       startedAt <- Resource.eval(IO.realTime.map(_.toMillis))
       board     <- Resource.eval(ReviewBoard.make(DevTeamTemplates.reviewers.map(_.name.value)))
       rBoard    <- Resource.eval(ResearchBoard.make(ResearchTemplates.roster))
+      nBoard    <- Resource.eval(NoveltyBoard.make(NoveltyCouncil.roster(
+                     env("MAHILO_NOVELTY_ROUNDS").flatMap(_.toIntOption).getOrElse(2).max(1),
+                     env("MAHILO_NOVELTY_MAX_VERSIONS").flatMap(_.toIntOption).getOrElse(3).max(1)
+                   )))
       fake       = fakeLlm(
                      DevTeamBrain(board, env("MAHILO_DEVTEAM_FAKE_DELAY_MS").flatMap(_.toLongOption).getOrElse(1200L).millis),
-                     ResearchBrain(rBoard, env("MAHILO_RESEARCH_FAKE_DELAY_MS").flatMap(_.toLongOption).getOrElse(1200L).millis)
+                     ResearchBrain(rBoard, env("MAHILO_RESEARCH_FAKE_DELAY_MS").flatMap(_.toLongOption).getOrElse(1200L).millis),
+                     NoveltyBrain(nBoard, env("MAHILO_RESEARCH_FAKE_DELAY_MS").flatMap(_.toLongOption).getOrElse(1200L).millis)
                    )
       llmClient <- llm(fake)
       telemetry <- Resource.eval(InMemoryTelemetry.make)
       registry  <- Resource.eval(RemoteTurnRegistry.make)
-      ex        <- buildExample(llmClient, registry, board, rBoard, fake, telemetry)
+      ex        <- buildExample(llmClient, registry, board, rBoard, nBoard, fake, telemetry)
       store     <- Resource.eval(SqliteMessageStore.make(dbPath))
       sessions  <- Resource.eval(SqliteSessionRepository.make(dbPath))
       gateway   <- Resource.eval(WebSocketHumanGateway.make)
       ports      = MahiloPorts(llmClient, store, sessions, gateway, telemetry, signer)
-      mahilo    <- Mahilo.resource(ex.agents, ex.startActive, ports, MahiloConfig())
+      mahilo    <- Mahilo.resource(ex.agents, ex.startActive, ports,
+                     MahiloConfig(deliveryWorkers = env("MAHILO_DELIVERY_WORKERS").flatMap(_.toIntOption).getOrElse(1)))
       _         <- Resource.eval(
                      env("MAHILO_POLICIES").toList.flatMap(_.split(",").map(_.trim)).filter(_.nonEmpty)
                        .foldLeft(IO.unit)((io, p) => io *> mahilo.admin.enablePolicy(p))

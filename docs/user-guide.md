@@ -443,6 +443,70 @@ MAHILO_RESEARCH_SKEPTIC_LLM=anthropic           # người phản biện nên d�
 Với LLM thật, người dùng nhắn PI bất kỳ hướng nghiên cứu nào; tool và bảng giữ nguyên. Xem nhanh trạng thái bằng REST:
 `curl -s localhost:8000/api/research/board`.
 
+## 3d. Hội đồng thẩm định tính mới: Mahilo có đủ mới để qua Q1 không
+
+Mười ba agent tranh luận nhiều vòng xem **chính Mahilo** có giải quyết vấn đề gì mới không, trùng với công trình nào,
+và cần gì để qua phản biện một tạp chí Q1. Sản phẩm là một **hồ sơ bằng chứng**: tuyên bố tính mới, ma trận đe doạ
+(tuyên bố × công trình gần nhất), đóng góp nên chiếm, thiết kế đánh giá đo được, thực nghiệm còn thiếu, bất đồng còn lại.
+
+| Agent | Vai | Biến chọn LLM riêng |
+|-------|-----|---------------------|
+| `Chair` | chủ tịch, điều phối, không tranh luận | `MAHILO_NOVELTY_CHAIR_LLM` |
+| `MasResearcher` | hệ đa agent cổ điển và LLM | `MAHILO_NOVELTY_MAS_LLM` |
+| `HitlExpert` | HCI, human-in-the-loop, adjustable autonomy | `MAHILO_NOVELTY_HITL_LLM` |
+| `CscwResearcher` | CSCW, phối hợp nhiều chủ thể, uỷ quyền | `MAHILO_NOVELTY_CSCW_LLM` |
+| `SoftwareArchitect` | bản Scala thực sự làm gì, đâu là đóng góp, đâu là kỹ thuật | `MAHILO_NOVELTY_ARCH_LLM` |
+| `ProtocolExpert` | MCP, A2A; bảo vệ rồi thẩm định luận điểm "control plane" của Perplexity | `MAHILO_NOVELTY_PROTO_LLM` |
+| `NoveltyScout` | ánh xạ từng tuyên bố vào tài liệu, giao thức tìm kiếm có hệ thống | `MAHILO_NOVELTY_SCOUT_LLM` |
+| `EvalDesigner` | giả thuyết, baseline, chỉ số, cỡ mẫu | `MAHILO_NOVELTY_EVAL_LLM` |
+| `Practitioner` | triển khai thật, chi phí, độ trễ | `MAHILO_NOVELTY_PRACT_LLM` |
+| `Ethicist` | trách nhiệm giải trình, quyền riêng tư, giám sát của người | `MAHILO_NOVELTY_ETHICS_LLM` |
+| `ReviewerTwo` (phản biện) | reviewer Q1 khó tính, mặc định reject | `MAHILO_NOVELTY_R2_LLM` |
+| `PriorArtHunter` (phản biện) | cố chứng minh ý tưởng đã có (Electric Elves, AutoGen, Virtual Lab...) | `MAHILO_NOVELTY_PRIOR_LLM` |
+| `Writer` | viết hồ sơ bằng chứng | `MAHILO_NOVELTY_WRITER_LLM` |
+
+```
+người dùng ─► Chair ─open_inquiry─► quan điểm (9 chuyên gia)
+  ─► phản biện vòng 1 (ReviewerTwo, PriorArtHunter) ─► phản hồi vòng 1 (9 chuyên gia)
+  ─► phản biện vòng 2 ─► phản hồi vòng 2 ─► Writer viết hồ sơ ─► 11 người ký
+       ├─ còn OBJECT và chưa quá MAHILO_NOVELTY_MAX_VERSIONS bản ─► Writer sửa ─► ký lại
+       └─ xong ─► Chair ─contact_human─► người dùng (đồng thuận, hoặc ghi rõ bất đồng)
+```
+
+Khác hội đồng nghiên cứu ở mục 3c:
+
+- **Gói bằng chứng** (`modules/bootstrap/src/main/resources/novelty/evidence-pack.md`) đi kèm `read_board`: Mahilo gốc và
+  bản Scala làm gì, hai giả thuyết về tính mới (của Perplexity và của bản tổng quan tài liệu), 17 nhóm công trình đã kiểm
+  nguồn. Agent trích gì ngoài gói phải ghi `[from memory, unverified]`. Đổi gói bằng `MAHILO_NOVELTY_EVIDENCE=<file>`.
+- **Nhiều vòng phản biện** (`MAHILO_NOVELTY_ROUNDS`, mặc định 2) và **hai** người phản biện.
+- **Chỉ người nộp cuối** của mỗi giai đoạn nhắn Chair, nên mỗi giai đoạn Chair chỉ bị đánh thức một lần. Tiết kiệm lượt
+  gọi LLM, quan trọng với gói miễn phí.
+- Hết số bản hồ sơ mà vẫn có người OBJECT thì hội đồng **kết thúc và ghi nhận bất đồng**, không ép đồng thuận.
+- Biên bản đầy đủ: `curl -s localhost:8000/api/novelty/transcript.md`.
+
+**Chạy với Gemini miễn phí.** Gói miễn phí giới hạn khoảng **20 lượt gọi mỗi ngày cho mỗi model**, mà một cuộc thẩm định
+2 vòng cần khoảng 150–250 lượt. Vì vậy hãy chia thành viên cho nhiều model và khai model dự phòng:
+
+```bash
+MAHILO_EXAMPLE=novelty
+MAHILO_LLM=gemini
+GEMINI_API_KEY=...
+MAHILO_DELIVERY_WORKERS=13            # 13 agent "suy nghĩ" song song thay vì lần lượt
+MAHILO_LLM_MIN_INTERVAL_MS=4000       # mỗi model tối đa 15 lượt/phút
+MAHILO_LLM_FALLBACK_MODELS=gemini-3-flash-preview,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.1-flash-lite
+MAHILO_NOVELTY_R2_LLM=gemini:gemini-3-flash-preview     # người phản biện dùng model mạnh nhất
+MAHILO_NOVELTY_ARCH_LLM=gemini:gemini-3.5-flash-lite
+# ... các ghế khác tương tự
+```
+
+Adapter tự thử lại khi gặp 429/503 (chờ theo `retryDelay` của Gemini), model nào báo hết quota ngày thì bỏ qua và chuyển
+sang model dự phòng kế tiếp. Nhãn trên tab là model **được gán**; model thực sự trả lời (khi phải dự phòng) được ghi trong
+log server (`↪ LLM HTTP 429 (...): chuyển sang ...`).
+
+Với `MAHILO_LLM=fake`, hội đồng chạy hết luồng nhưng mọi nội dung đều bắt đầu bằng
+`[GIẢ LẬP · không phải tranh luận thật]`: tranh luận về tính mới mà soạn sẵn thì không chứng minh được gì, nên bộ não giả
+lập chỉ dùng để thử luồng.
+
 ---
 
 ## 4. Dùng LLM thật
@@ -574,7 +638,9 @@ Model nhỏ đôi khi trả lời thay vì gọi tool, hoặc lặp lại câu h
    GEMINI_API_KEY=AIza...
    MAHILO_LLM_MODEL=gemini-flash-latest
    ```
-3. Chạy server như trên. Gặp `LLM HTTP 429` là đã chạm giới hạn của gói miễn phí: đợi một phút rồi thử lại. Muốn đổi model, xem danh sách ở https://ai.google.dev/gemini-api/docs/models.
+3. Chạy server như trên. Gặp `LLM HTTP 429` là đã chạm giới hạn của gói miễn phí. Adapter tự đợi rồi thử lại; nếu là
+   giới hạn theo ngày (khoảng 20 lượt mỗi model ở gói miễn phí) thì khai `MAHILO_LLM_FALLBACK_MODELS` để chuyển model, xem mục 3d.
+   Gemini 3 bắt gửi lại `thought_signature` của mỗi tool call; adapter tự nhớ và gửi lại. Muốn đổi model, xem danh sách ở https://ai.google.dev/gemini-api/docs/models.
 
 > Lưu ý: ở gói miễn phí, Google có thể dùng dữ liệu bạn gửi để cải thiện sản phẩm. Đừng gửi thông tin nhạy cảm.
 
