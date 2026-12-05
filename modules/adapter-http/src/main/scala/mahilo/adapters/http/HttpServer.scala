@@ -12,7 +12,9 @@ import mahilo.application.Mahilo
 /** Dựng server Ember (http4s). Python: `ServerManager.run()` với uvicorn. */
 object HttpServer:
   /** @param shutdownTimeout khi tắt, chờ tối đa bấy lâu cho các kết nối (kể cả WebSocket) đóng
-    * @param extraRoutes     route của adapter khác cần gắn vào cùng server (vd callback engine ngoài)
+    * @param extraRoutes     route của adapter khác cần gắn vào cùng server (vd callback engine ngoài, API Settings)
+    *
+    * Server luôn phục vụ thêm giao diện web ở `/ui/` (xem `WebUiRoutes`).
     */
   def resource(
       mahilo: Mahilo,
@@ -27,5 +29,5 @@ object HttpServer:
       .withHost(Host.fromString(host).getOrElse(Host.fromString("0.0.0.0").get))
       .withPort(Port.fromInt(port).getOrElse(Port.fromInt(8000).get))
       .withShutdownTimeout(shutdownTimeout)
-      .withHttpWebSocketApp(ws => (extraRoutes <+> MahiloRoutes(mahilo, gateway).routes(ws)).orNotFound)
+      .withHttpWebSocketApp(ws => (extraRoutes <+> WebUiRoutes.routes <+> MahiloRoutes(mahilo, gateway).routes(ws)).orNotFound)
       .build

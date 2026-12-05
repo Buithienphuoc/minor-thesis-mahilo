@@ -1,6 +1,7 @@
 package mahilo.bootstrap
 
-import cats.effect.{ExitCode, IO, IOApp, Resource}
+import cats.effect.{Deferred, ExitCode, IO, IOApp, Resource}
+import cats.syntax.all.*
 import dev.langchain4j.model.chat.ChatModel
 import mahilo.adapters.http.{HttpServer, WebSocketHumanGateway}
 import mahilo.adapters.langchain4j.{ChatModelFromLlmClient, LangChain4jLlmClient, LangChain4jModels, LangGraph4jEngine}
@@ -12,6 +13,7 @@ import mahilo.adapters.remote.{RemoteAgentEngine, RemoteEngineRoutes, RemoteTurn
 import mahilo.application.{Mahilo, MahiloConfig, MahiloPorts}
 import mahilo.application.port.out.{AgentEngine, EnvelopeSigner, LlmClient}
 import mahilo.application.service.AgentDefinition
+import mahilo.bootstrap.settings.{RunningSetup, SettingsRoutes, SettingsStore}
 import mahilo.bootstrap.templates.{CentralizedTemplates, TeamOfAgentsTemplates}
 import mahilo.domain.AgentName
 
@@ -20,7 +22,7 @@ import mahilo.domain.AgentName
   * Đây là nơi DUY NHẤT biết hết các adapter. Đổi công nghệ = sửa vài dòng ở đây, lõi
   * không đổi. Cấu hình bằng biến môi trường:
   *
-  *   MAHILO_EXAMPLE      dispatcher (mặc định) | team   — chọn bộ agent (xem docs/user-guide.md)
+  *   MAHILO_EXAMPLE      all (mặc định: mọi agent mẫu) | dispatcher | team   — chọn bộ agent (xem docs/user-guide.md)
   *   MAHILO_LLM          openai (mặc định) | anthropic (Claude) | langchain4j
   *                       | ollama (model chạy trên máy, miễn phí) | gemini (gói miễn phí của Google)
   *                       | fake hoặc scripted (không cần key, không cần mạng, "bộ não" giả lập)
@@ -43,19 +45,47 @@ import mahilo.domain.AgentName
   *   MAHILO_PUBLIC_URL        URL engine dùng để gọi ngược về Mahilo, mặc định http://localhost:PORT
   *
   * Các biến này cũng đọc được từ file `.env` ở thư mục chạy (xem `DotEnv` và `.env.example`).
+  * Trang Settings của giao diện web (http://localhost:PORT/ui/) chỉnh được phần lớn các biến trên;
+  * lựa chọn ở đó lưu vào `.env.local` và được ưu tiên hơn cả biến môi trường lẫn `.env`.
   */
 object ServerMain extends IOApp:
 
-  private val dotEnv = DotEnv.load(sys.env.getOrElse("MAHILO_ENV_FILE", ".env"))
-
-  /** Biến môi trường thật được ưu tiên; không có thì lấy từ file `.env`. */
-  private def env(name: String): Option[String] = sys.env.get(name).filter(_.nonEmpty).orElse(dotEnv.get(name).filter(_.nonEmpty))
+  /** File lưu lựa chọn trên trang Settings của giao diện web (ghi đè `.env`). */
+  private val uiSettingsFile = sys.env.getOrElse("MAHILO_UI_SETTINGS_FILE", ".env.local")
 
   def run(args: List[String]): IO[ExitCode] =
-    app.use(_ => IO.println("Mahilo-Scala đang chạy. Ctrl+C để dừng.") *> IO.never).as(ExitCode.Success)
+    SettingsStore.load(uiSettingsFile, sys.env.getOrElse("MAHILO_ENV_FILE", ".env"), sys.env).flatMap(serve(_, None))
 
-  private def app: Resource[IO, Unit] =
-    val example  = env("MAHILO_EXAMPLE").getOrElse("dispatcher")
+  /** Chạy server cho tới khi trang Settings yêu cầu khởi động lại, rồi chạy lại với cấu hình mới
+    * (cùng tiến trình, cùng cổng). Nếu cấu hình không khởi động được (vd thiếu API key), tạm chạy
+    * bằng LLM giả lập và báo lỗi trên giao diện web, để vẫn vào được Settings mà sửa.
+    *
+    * @param safeMode lỗi của lần khởi động trước, nếu đang chạy tạm bằng LLM giả lập
+    */
+  private def serve(store: SettingsStore, safeMode: Option[String]): IO[ExitCode] =
+    for
+      restart <- Deferred[IO, Unit]
+      lookup  <- store.snapshot
+      env      = safeMode.fold(lookup)(_ => (k: String) => if k == "MAHILO_LLM" then Some("fake") else lookup(k))
+      outcome <- app(env, store, safeMode, restart.complete(()).void)
+                   .use(_ => IO.println("Mahilo-Scala đang chạy. Ctrl+C để dừng.") *> restart.get)
+                   .attempt
+      code    <- outcome match
+                   case Right(_) =>
+                     IO.println("\n↻ Khởi động lại với cấu hình mới từ trang Settings...\n") *> serve(store, None)
+                   case Left(e) if safeMode.isEmpty =>
+                     val reason = Option(e.getMessage).getOrElse(e.getClass.getSimpleName)
+                     IO.println(s"⚠️  Không khởi động được với cấu hình hiện tại: $reason\n" +
+                       "   Tạm chạy bằng MAHILO_LLM=fake. Mở giao diện web (/ui/) → Settings để sửa.") *>
+                       serve(store, Some(reason))
+                   case Left(e) => IO.raiseError(e)
+    yield code
+
+  /** @param env      tra cứu cấu hình: trang Settings > biến môi trường > `.env` (xem `SettingsStore`)
+    * @param restart  gọi để khởi động lại server với cấu hình mới
+    */
+  private def app(env: String => Option[String], settingsStore: SettingsStore, safeMode: Option[String], restart: IO[Unit]): Resource[IO, Unit] =
+    val example  = env("MAHILO_EXAMPLE").getOrElse("all")
     val provider = env("MAHILO_LLM").getOrElse("openai").trim.toLowerCase
     val port     = env("PORT").flatMap(_.toIntOption).getOrElse(8000)
     val dbPath   = env("MAHILO_DB").getOrElse("mahilo.db")
@@ -105,30 +135,40 @@ object ServerMain extends IOApp:
       env("MAHILO_PYDANTICAI_AGENTS").getOrElse(default).split(",").map(_.trim).filter(_.nonEmpty).toSet
 
     // ---- Chọn ví dụ ----
+    def teamExample(llm: LlmClient, registry: RemoteTurnRegistry): Resource[IO, Example] =
+      // control_plane.py: Product = PydanticAI, Marketing = LangGraph, Sales = BaseAgent.
+      langGraphEngine(llm).evalMap { marketing =>
+        val remote  = pydanticAiEngine(registry).filter(_ => pydanticAiAgents("ProductAgent").contains("ProductAgent"))
+        val warning =
+          if remote.isEmpty then IO.println("⚠️  Chưa đặt MAHILO_PYDANTICAI_URL: ProductAgent tạm chạy bằng engine gốc.")
+          else IO.unit
+        warning.as(Example(TeamOfAgentsTemplates.definitions(Some(marketing), remote), TeamOfAgentsTemplates.startActive))
+      }
+
+    def dispatcherExample(llm: LlmClient, registry: RemoteTurnRegistry): Resource[IO, Example] =
+      val default: Resource[IO, Option[AgentEngine]] =
+        if env("MAHILO_ENGINE").contains("langgraph4j") then langGraphEngine(llm).map(Some(_)) else Resource.pure(None)
+      default.map { engineOpt =>
+        val remoteNames = pydanticAiAgents("plumber")
+        val remote      = pydanticAiEngine(registry)
+        val agents = CentralizedTemplates.all.map { spec =>
+          val e = remote.filter(_ => remoteNames.contains(spec.name.value)).orElse(engineOpt)
+          AgentDefinition(spec, engine = e)
+        }
+        Example(agents, List(CentralizedTemplates.dispatcher.name))
+      }
+
     def buildExample(llm: LlmClient, registry: RemoteTurnRegistry): Resource[IO, Example] = example match
-      case "team" =>
-        // control_plane.py: Product = PydanticAI, Marketing = LangGraph, Sales = BaseAgent.
-        langGraphEngine(llm).evalMap { marketing =>
-          val remote  = pydanticAiEngine(registry).filter(_ => pydanticAiAgents("ProductAgent").contains("ProductAgent"))
-          val warning =
-            if remote.isEmpty then IO.println("⚠️  Chưa đặt MAHILO_PYDANTICAI_URL: ProductAgent tạm chạy bằng engine gốc.")
-            else IO.unit
-          warning.as(Example(TeamOfAgentsTemplates.definitions(Some(marketing), remote), TeamOfAgentsTemplates.startActive))
-        }
-      case "dispatcher" =>
-        val default: Resource[IO, Option[AgentEngine]] =
-          if env("MAHILO_ENGINE").contains("langgraph4j") then langGraphEngine(llm).map(Some(_)) else Resource.pure(None)
-        default.map { engineOpt =>
-          val remoteNames = pydanticAiAgents("plumber")
-          val remote      = pydanticAiEngine(registry)
-          val agents = CentralizedTemplates.all.map { spec =>
-            val e = remote.filter(_ => remoteNames.contains(spec.name.value)).orElse(engineOpt)
-            AgentDefinition(spec, engine = e)
-          }
-          Example(agents, List(CentralizedTemplates.dispatcher.name))
-        }
+      case "team"       => teamExample(llm, registry)
+      case "dispatcher" => dispatcherExample(llm, registry)
+      // Cả hai bộ cùng lúc: tiện để thử trên giao diện web (mỗi agent một tab).
+      case "all" =>
+        for
+          d <- dispatcherExample(llm, registry)
+          t <- teamExample(llm, registry)
+        yield Example(d.agents ++ t.agents, d.startActive ++ t.startActive)
       case other =>
-        Resource.eval(IO.raiseError(IllegalArgumentException(s"MAHILO_EXAMPLE không hợp lệ: '$other' (dùng dispatcher | team)")))
+        Resource.eval(IO.raiseError(IllegalArgumentException(s"MAHILO_EXAMPLE không hợp lệ: '$other' (dùng all | dispatcher | team)")))
 
     val cliHint =
       if sys.props.getOrElse("os.name", "").toLowerCase.contains("win") then
@@ -138,6 +178,7 @@ object ServerMain extends IOApp:
     val signer: EnvelopeSigner = env("MAHILO_SECRET_KEY").fold(EnvelopeSigner.Disabled)(HmacEnvelopeSigner(_))
 
     for
+      startedAt <- Resource.eval(IO.realTime.map(_.toMillis))
       llmClient <- llm
       registry  <- Resource.eval(RemoteTurnRegistry.make)
       ex        <- buildExample(llmClient, registry)
@@ -151,9 +192,12 @@ object ServerMain extends IOApp:
                      env("MAHILO_POLICIES").toList.flatMap(_.split(",").map(_.trim)).filter(_.nonEmpty)
                        .foldLeft(IO.unit)((io, p) => io *> mahilo.admin.enablePolicy(p))
                    )
-      server    <- HttpServer.resource(mahilo, gateway, "0.0.0.0", port, extraRoutes = RemoteEngineRoutes(registry).routes)
+      running    = RunningSetup(example, provider, if scripted then "" else model, safeMode, startedAt)
+      settings   = SettingsRoutes(settingsStore, running, restart)
+      server    <- HttpServer.resource(mahilo, gateway, "0.0.0.0", port,
+                     extraRoutes = RemoteEngineRoutes(registry).routes <+> settings.routes)
       _         <- Resource.eval(IO.println(
                      s"Ví dụ: $example  •  LLM: $provider${if scripted then "" else s" ($model)"}  •  agent: ${ex.agents.map(_.spec.name.value).mkString(", ")}  •  active: ${ex.startActive.map(_.value).mkString(", ")}\n" +
-                       s"HTTP: ${server.baseUri}  •  WebSocket: ws://localhost:$port/ws/<agent>  •  CLI: $cliHint"
+                       s"Giao diện web: http://localhost:$port/ui/  •  HTTP: ${server.baseUri}  •  WebSocket: ws://localhost:$port/ws/<agent>  •  CLI: $cliHint"
                    ))
     yield ()

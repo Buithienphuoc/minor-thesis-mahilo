@@ -1,7 +1,7 @@
 package mahilo.bootstrap.templates
 
 import mahilo.domain.AgentName
-import mahilo.domain.agent.AgentSpec
+import mahilo.domain.agent.{AgentRole, AgentSpec}
 
 /** Các agent mẫu của kịch bản "điều phối dịch vụ sửa chữa".
   * Python: các file trong `mahilo/templates/centralized/`, mỗi file là một subclass `BaseAgent` chỉ để
@@ -34,7 +34,8 @@ Example workflow:
 3. Receive response from plumber agent.
 4. Summarize and relay information back to the customer.
 
-Always maintain a helpful and professional tone with customers."""
+Always maintain a helpful and professional tone with customers.""",
+    role = AgentRole.Orchestrator
   )
 
   val plumber: AgentSpec = AgentSpec(

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MAHILO // GRID</title>
+  <link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+  <div class="floor" aria-hidden="true"></div>
+  <div class="horizon" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">MAHILO</span><span class="brand-sep">//</span><span class="brand-sub">GRID</span>
+    </div>
+    <div class="status" id="status">
+      <span class="pill" id="server-pill"><i class="dot"></i><span>Đang nối…</span></span>
+      <span class="pill" id="llm-pill">LLM: –</span>
+    </div>
+    <div class="actions">
+      <button class="btn ghost" id="layout-btn" title="Xem một tab hoặc nhiều tab cạnh nhau">⊞ Song song</button>
+      <button class="btn ghost" id="settings-btn">⚙ Settings</button>
+    </div>
+  </header>
+
+  <div class="banner hidden" id="banner"></div>
+
+  <main class="layout">
+    <nav class="tabs" id="tabs" aria-label="Agent"></nav>
+    <section class="panels" id="panels"></section>
+    <aside class="traffic">
+      <h2>Luồng tin giữa agent</h2>
+      <ol id="traffic"></ol>
+    </aside>
+  </main>
+
+  <div class="modal hidden" id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-box">
+      <header>
+        <h2 id="settings-title">Settings</h2>
+        <button class="btn ghost" id="settings-close" aria-label="Đóng">✕</button>
+      </header>
+      <p class="hint">Giá trị chọn ở đây được lưu vào <code id="settings-file">.env.local</code> và ghi đè lên <code>.env</code>.
+        <code>.env</code> vẫn là cấu hình mặc định của dự án. Bấm <b>↺</b> ở một dòng để quay về mặc định.</p>
+      <form id="settings-form" autocomplete="off"></form>
+      <footer>
+        <span class="hint" id="settings-msg"></span>
+        <button class="btn" id="settings-save">Lưu &amp; khởi động lại</button>
+      </footer>
+    </div>
+  </div>
+
+  <template id="panel-tpl">
+    <article class="panel">
+      <header class="panel-head">
+        <div>
+          <div class="panel-title"><span class="role"></span><span class="name"></span></div>
+          <div class="panel-desc"></div>
+        </div>
+        <div class="panel-state">
+          <span class="conn"></span>
+          <button class="btn small activate hidden">Kích hoạt</button>
+        </div>
+      </header>
+      <ol class="log"></ol>
+      <form class="composer">
+        <input type="text" placeholder="Nhập tin nhắn rồi Enter…" aria-label="Tin nhắn">
+        <button class="btn" type="submit">Gửi</button>
+      </form>
+    </article>
+  </template>
+
+  <script src="/ui/app.js"></script>
+</body>
+</html>
