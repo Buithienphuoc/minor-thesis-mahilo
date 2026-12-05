@@ -21,14 +21,18 @@ import mahilo.domain.AgentName
   * không đổi. Cấu hình bằng biến môi trường:
   *
   *   MAHILO_EXAMPLE      dispatcher (mặc định) | team   — chọn bộ agent (xem docs/user-guide.md)
-  *   MAHILO_LLM          openai (mặc định) | anthropic (Claude) | langchain4j | scripted (không cần key, "bộ não" giả lập)
+  *   MAHILO_LLM          openai (mặc định) | anthropic (Claude) | langchain4j
+  *                       | ollama (model chạy trên máy, miễn phí) | gemini (gói miễn phí của Google)
+  *                       | fake hoặc scripted (không cần key, không cần mạng, "bộ não" giả lập)
   *   MAHILO_ENGINE       native (mặc định) | langgraph4j   — engine mặc định cho agent (ví dụ dispatcher)
   *   OPENAI_API_KEY      key cho openai/langchain4j
   *   ANTHROPIC_API_KEY   key cho anthropic
-  *   MAHILO_LLM_MODEL    mặc định gpt-4o-mini (openai) / claude-opus-5-5 (anthropic)
+  *   GEMINI_API_KEY      key cho gemini
+  *   MAHILO_LLM_MODEL    mặc định: gpt-4o-mini (openai) / claude-opus-5-5 (anthropic) / qwen2.5:3b (ollama)
+  *                       / gemini-flash-latest (gemini). Xem `OpenAiCompatiblePreset`.
   *   MAHILO_LLM_EFFORT   (anthropic) low | medium | high | xhigh | max; bỏ trống = mặc định của model
   *   MAHILO_LLM_FALLBACKS (anthropic) true (mặc định) | false: tự chuyển model dự phòng khi Claude từ chối
-  *   MAHILO_LLM_BASE_URL mặc định https://api.openai.com/v1 (đổi để dùng Ollama, vLLM...)
+  *   MAHILO_LLM_BASE_URL đè URL mặc định của preset (vLLM, LM Studio, Ollama ở máy khác...)
   *   MAHILO_DB           file SQLite, mặc định mahilo.db
   *   MAHILO_SECRET_KEY   bật ký HMAC cho phong bì
   *   MAHILO_POLICIES     danh sách policy chuẩn cần bật, vd "anti_loop,message_length"
@@ -52,20 +56,25 @@ object ServerMain extends IOApp:
 
   private def app: Resource[IO, Unit] =
     val example  = env("MAHILO_EXAMPLE").getOrElse("dispatcher")
-    val provider = env("MAHILO_LLM").getOrElse("openai")
-    val model    = env("MAHILO_LLM_MODEL").getOrElse(if provider == "anthropic" then "claude-opus-5-5" else "gpt-4o-mini")
-    val baseUrl  = env("MAHILO_LLM_BASE_URL")
-    val apiKey   = env("OPENAI_API_KEY")
+    val provider = env("MAHILO_LLM").getOrElse("openai").trim.toLowerCase
     val port     = env("PORT").flatMap(_.toIntOption).getOrElse(8000)
     val dbPath   = env("MAHILO_DB").getOrElse("mahilo.db")
-    val scripted = provider == "scripted"
+    val scripted = provider == "scripted" || provider == "fake"
+    // openai, ollama, gemini (và langchain4j, dùng preset openai) đều đi qua API kiểu OpenAI.
+    val preset   = OpenAiCompatiblePreset.byName(if provider == "langchain4j" then "openai" else provider)
+    val model    = env("MAHILO_LLM_MODEL").getOrElse(if provider == "anthropic" then "claude-opus-5-5" else preset.fold("")(_.defaultModel))
+    val baseUrl  = preset.map(_.url(env))
 
     def requireKey: IO[String] =
-      IO.fromOption(apiKey)(IllegalStateException("Thiếu OPENAI_API_KEY (hoặc đặt MAHILO_LLM=scripted để chạy thử)"))
+      IO.fromOption(preset)(unknownProvider).flatMap(p => IO.fromEither(p.apiKey(env).left.map(IllegalStateException(_))))
+
+    def unknownProvider = IllegalArgumentException(
+      s"MAHILO_LLM không hợp lệ: '$provider' (dùng ${(OpenAiCompatiblePreset.all.map(_.name) ++ List("anthropic", "langchain4j", "fake")).mkString(" | ")})"
+    )
 
     // ---- Port LlmClient ----
     val llm: Resource[IO, LlmClient] = provider match
-      case "scripted"    => Resource.pure(DemoBrain.llm)
+      case _ if scripted => Resource.pure(DemoBrain.llm)
       case "anthropic" =>
         val key = IO.fromOption(env("ANTHROPIC_API_KEY"))(IllegalStateException("Thiếu ANTHROPIC_API_KEY (đặt trong biến môi trường hoặc file .env)"))
         val settings = AnthropicSettings(
@@ -76,7 +85,7 @@ object ServerMain extends IOApp:
         Resource.eval(key).flatMap(k => AnthropicLlmClient.resource(settings, Some(k), env("MAHILO_ANTHROPIC_BASE_URL")))
       case "langchain4j" => Resource.eval(requireKey).map(k => LangChain4jLlmClient(LangChain4jModels.openAi(k, model, baseUrl)))
       case _ =>
-        Resource.eval(requireKey).map(k => OpenAiCompatibleLlmClient(k, model, baseUrl.getOrElse("https://api.openai.com/v1")))
+        Resource.eval(requireKey).map(k => OpenAiCompatibleLlmClient(k, model, baseUrl.getOrElse(OpenAiCompatiblePreset.OpenAi.baseUrl)))
 
     // ---- Engine LangGraph4j: cần một ChatModel của LangChain4j ----
     def langGraphEngine(llm: LlmClient): Resource[IO, AgentEngine] =

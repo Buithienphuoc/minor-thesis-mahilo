@@ -9,6 +9,7 @@ Tài liệu này đi từng bước cho từng tình huống sử dụng. Mọi 
 | 2 | [Ví dụ Dispatcher ↔ Plumber: server + client cho từng agent](#2-ví-dụ-dispatcher--plumber-server--client-cho-từng-agent) | Không |
 | 3 | [Ví dụ Team of Agents: 3 agent, 3 engine (native, LangGraph4j, PydanticAI)](#3-ví-dụ-team-of-agents-3-agent-3-engine) | Không |
 | 4 | [Dùng LLM thật: Claude, OpenAI, Ollama, LangChain4j](#4-dùng-llm-thật) | Có (trừ Ollama) |
+| 4a | [LLM miễn phí, không cần thẻ: fake, Ollama, Gemini](#4a-llm-miễn-phí-không-cần-thẻ) | Không (Gemini: key miễn phí) |
 | 5 | [Gọi bằng REST thay cho CLI](#5-gọi-bằng-rest-thay-cho-cli) | |
 | 6 | [Quan sát hệ thống: tin nhắn, hội thoại, metrics](#6-quan-sát-hệ-thống) | |
 | 7 | [Policy: bật, tắt, tự viết](#7-policy) | |
@@ -311,11 +312,12 @@ MAHILO_LLM_MODEL=gpt-4o-mini sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"
 MAHILO_LLM=langchain4j OPENAI_API_KEY=sk-... sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"
 ```
 
-**Ollama / vLLM / LM Studio** (mọi server có API kiểu OpenAI):
+**Ollama, Gemini** (miễn phí): xem [mục 4a](#4a-llm-miễn-phí-không-cần-thẻ).
+
+**vLLM / LM Studio / OpenRouter** (mọi server có API kiểu OpenAI):
 
 ```bash
-ollama pull llama3.1
-MAHILO_LLM_BASE_URL=http://localhost:11434/v1 MAHILO_LLM_MODEL=llama3.1 OPENAI_API_KEY=ollama \
+MAHILO_LLM=openai MAHILO_LLM_BASE_URL=http://localhost:1234/v1 MAHILO_LLM_MODEL=<tên-model> OPENAI_API_KEY=<key-hoặc-chuỗi-bất-kỳ> \
   sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"
 ```
 
@@ -328,14 +330,15 @@ Tất cả biến môi trường của server:
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `MAHILO_EXAMPLE` | `dispatcher` | bộ agent: `dispatcher` hoặc `team` |
-| `MAHILO_LLM` | `openai` | `anthropic` (Claude), `openai`, `langchain4j`, hoặc `scripted` (giả lập) |
+| `MAHILO_LLM` | `openai` | `anthropic` (Claude), `openai`, `langchain4j`, `ollama`, `gemini`, hoặc `fake` / `scripted` (giả lập) |
 | `MAHILO_ENGINE` | `native` | engine mặc định của ví dụ dispatcher: `native` hoặc `langgraph4j` |
 | `OPENAI_API_KEY` | | key cho `openai`/`langchain4j` |
 | `ANTHROPIC_API_KEY` | | key cho `anthropic` |
-| `MAHILO_LLM_MODEL` | `claude-opus-5-5` / `gpt-4o-mini` | tên model |
+| `GEMINI_API_KEY` | | key cho `gemini` (miễn phí ở https://aistudio.google.com/apikey) |
+| `MAHILO_LLM_MODEL` | `claude-opus-5-5` / `gpt-4o-mini` / `qwen2.5:3b` (ollama) / `gemini-flash-latest` | tên model |
 | `MAHILO_LLM_EFFORT` | (mặc định của model) | chỉ cho `anthropic`: `low` … `max` |
 | `MAHILO_LLM_FALLBACKS` | `true` | chỉ cho `anthropic`: tự thử model dự phòng khi bị từ chối |
-| `MAHILO_LLM_BASE_URL` | `https://api.openai.com/v1` | đổi để dùng Ollama, vLLM... |
+| `MAHILO_LLM_BASE_URL` | theo provider (`https://api.openai.com/v1`, `http://localhost:11434/v1`...) | đổi để dùng vLLM, LM Studio, Ollama ở máy khác... |
 | `MAHILO_DB` | `mahilo.db` | file SQLite |
 | `MAHILO_SECRET_KEY` | | bật ký HMAC cho tin giữa các agent |
 | `MAHILO_POLICIES` | | policy bật sẵn, vd `anti_loop,message_length` |
@@ -344,6 +347,75 @@ Tất cả biến môi trường của server:
 | `MAHILO_PYDANTICAI_AGENTS` | `plumber` / `ProductAgent` | agent nào chạy bằng PydanticAI (phân tách bằng dấu phẩy) |
 | `MAHILO_PUBLIC_URL` | `http://localhost:PORT` | URL mà service PydanticAI dùng để gọi ngược về Mahilo |
 | `MAHILO_ENV_FILE` | `.env` | file cấu hình đọc khi khởi động (chỉ đặt bằng biến môi trường thật) |
+
+---
+
+## 4a. LLM miễn phí, không cần thẻ
+
+Chưa có thẻ thanh toán cho Claude hay OpenAI vẫn chạy được Mahilo. Chọn một trong ba cách, chỉ cần sửa dòng `MAHILO_LLM` trong `.env`:
+
+| `MAHILO_LLM` | Là gì | Cần gì | Hợp với |
+|---|---|---|---|
+| `fake` | "Bộ não" giả lập theo kịch bản (`DemoBrain`, `TeamBrain`). Đây chính là `scripted`, chỉ đổi tên cho dễ nhớ | Không gì cả: không key, không mạng | Học luồng code, đặt breakpoint, demo offline. Chỉ hiểu vài câu mẫu |
+| `ollama` | Model AI thật chạy ngay trên máy bạn qua [Ollama](https://ollama.com) | Máy RAM ≥ 8 GB, tải model ~2 GB một lần | Trò chuyện tự do, không giới hạn, không gửi dữ liệu ra ngoài |
+| `gemini` | Google Gemini qua endpoint kiểu OpenAI, gói miễn phí | Tài khoản Google, key miễn phí (không cần thẻ) | Model mạnh hơn, máy yếu vẫn chạy. Gói miễn phí giới hạn số lượt gọi mỗi phút/ngày |
+
+> **Vì sao không dùng GPT-1 / GPT-2?** Mahilo cần một model *chat* biết **gọi tool** (function calling): agent phải tự quyết định gọi `chat_with_agent` hay `contact_human` và trả về JSON đúng dạng. GPT-1/GPT-2 (2018–2019) chỉ là model "đoán chữ tiếp theo", chưa được huấn luyện để hội thoại hay gọi tool, nên sẽ sinh chữ lộn xộn và không bao giờ gọi tool được. GPT-3/GPT-4 thì không mở mã nguồn, chỉ dùng được qua API trả phí của OpenAI. Các model mở nhỏ như **Qwen 2.5 (3B)** hay **Llama 3.2 (3B)** cũng là transformer, nhẹ cỡ GPT-2 lớn, nhưng đã được huấn luyện để chat và gọi tool, nên là lựa chọn "transformer đơn giản" hợp lý nhất.
+
+### Cách 1: `fake` (giả lập, chạy ngay)
+
+```bash
+# trong .env
+MAHILO_LLM=fake
+```
+
+Rồi chạy server như [mục 2](#2-ví-dụ-dispatcher--plumber-server--client-cho-từng-agent). Thử: `curl -X POST localhost:8000/chat/dispatcher -d 'Toilet nhà tôi bị tắc'`.
+
+### Cách 2: `ollama` (model thật trên máy)
+
+1. Cài Ollama:
+   - **Windows / macOS**: tải bộ cài ở https://ollama.com/download và cài như phần mềm thường. Ollama tự chạy nền (biểu tượng con lạc đà ở khay hệ thống / thanh menu).
+   - **Linux**: `curl -fsSL https://ollama.com/install.sh | sh`
+2. Tải model (một lần, ~2 GB). Mở PowerShell (Windows) hoặc Terminal (macOS):
+   ```bash
+   ollama pull qwen2.5:3b
+   ollama run qwen2.5:3b "xin chào"   # thử nhanh, Ctrl+D để thoát
+   ```
+3. Sửa `.env`:
+   ```bash
+   MAHILO_LLM=ollama
+   MAHILO_LLM_MODEL=qwen2.5:3b
+   ```
+   Không cần key. URL mặc định là `http://localhost:11434/v1`; Ollama chạy ở máy khác thì thêm `MAHILO_LLM_BASE_URL=http://<ip>:11434/v1`.
+4. Chạy server: `sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"`. Dòng khởi động in `LLM: ollama (qwen2.5:3b)`.
+
+Chọn model theo máy (chỉ dùng model có nhãn **tools** trên ollama.com):
+
+| Model | Dung lượng | Ghi chú |
+|---|---|---|
+| `qwen2.5:3b` (mặc định) | ~2 GB | Nhỏ nhất mà vẫn gọi tool ổn, hiểu tiếng Việt khá |
+| `llama3.2:3b` | ~2 GB | Tương đương, tiếng Anh tốt hơn tiếng Việt |
+| `qwen2.5:7b` / `qwen3` | ~5 GB | Gọi tool chính xác hơn hẳn, cần RAM ≥ 16 GB |
+| `qwen2.5:0.5b` | ~400 MB | Chỉ để thử máy có chạy không; hay gọi sai tool |
+
+Model nhỏ đôi khi trả lời thay vì gọi tool, hoặc lặp lại câu hỏi. Đó là giới hạn của model, không phải lỗi Mahilo; bật `MAHILO_POLICIES=anti_loop` để chặn vòng lặp giữa các agent.
+
+### Cách 3: `gemini` (gói miễn phí của Google)
+
+1. Vào https://aistudio.google.com/apikey, đăng nhập Google, bấm **Create API key**. Không cần thẻ.
+2. Sửa `.env`:
+   ```bash
+   MAHILO_LLM=gemini
+   GEMINI_API_KEY=AIza...
+   MAHILO_LLM_MODEL=gemini-flash-latest
+   ```
+3. Chạy server như trên. Gặp `LLM HTTP 429` là đã chạm giới hạn của gói miễn phí: đợi một phút rồi thử lại. Muốn đổi model, xem danh sách ở https://ai.google.dev/gemini-api/docs/models.
+
+> Lưu ý: ở gói miễn phí, Google có thể dùng dữ liệu bạn gửi để cải thiện sản phẩm. Đừng gửi thông tin nhạy cảm.
+
+### Dùng chung với LangGraph4j và ví dụ team
+
+`ollama` và `gemini` đều đi qua cùng adapter `OpenAiCompatibleLlmClient` (cấu hình sẵn trong `OpenAiCompatiblePreset.scala`), nên `MAHILO_ENGINE=langgraph4j` và MarketingAgent của ví dụ team tự dùng cùng model đó qua LangChain4j. ProductAgent (PydanticAI) thì chạy service Python với `PYDANTICAI_MODEL=demo` (giả lập) hoặc trỏ vào Ollama qua API kiểu OpenAI: `PYDANTICAI_MODEL=openai:qwen2.5:3b OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama` (cần `pip install -e ".[openai]"`).
 
 ---
 
@@ -588,7 +660,10 @@ Test chạy hoàn toàn offline. LLM được giả lập bằng `ScriptedLlmCli
 | CLI báo `Không nối được tới ws://...` | Server chưa chạy, sai cổng (`--url`), hoặc sai tên agent (phân biệt hoa thường: `SalesAgent`) |
 | CLI nhận `Agent X is not active.` | `curl -X POST localhost:8000/agents/X/activate`, hoặc để agent khác nhắn cho X trước |
 | Chữ tiếng Việt hiện thành `?` hoặc `M├¼nh ─æ├ú` | Terminal không ở UTF-8: trên Windows chạy `chcp 65001` (xem mục 0b). Nếu vẫn lỗi ở các dòng có `[info]` phía trước thì bạn đang dùng bản cũ: bản mới cho server in thẳng ra terminal (`run / outputStrategy := Some(StdoutOutput)`), sbt không đọc lại bằng bảng mã cũ của Windows nữa |
-| Server báo thiếu `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Đặt key trong `.env` hoặc biến môi trường, hoặc dùng `MAHILO_LLM=scripted` |
+| Server báo thiếu `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Đặt key trong `.env` hoặc biến môi trường, hoặc dùng LLM miễn phí: `MAHILO_LLM=fake` / `ollama` / `gemini` (mục 4a) |
+| `LLM HTTP 404 ... model "qwen2.5:3b" not found` (Ollama) | Chưa tải model: `ollama pull qwen2.5:3b` (hoặc đúng tên trong `MAHILO_LLM_MODEL`) |
+| `Connection refused` tới `localhost:11434` | Ollama chưa chạy: mở app Ollama, hoặc chạy `ollama serve` |
+| Ollama trả lời rất chậm, hoặc agent không gọi tool mà chỉ nói | Model quá nhỏ hoặc máy yếu. Thử `qwen2.5:7b` / `qwen3` nếu máy đủ RAM; model không có nhãn "tools" trên ollama.com sẽ không gọi được tool |
 | Claude trả `401 authentication_error` | Key sai hoặc đã bị thu hồi. Tạo key mới ở https://platform.claude.com/settings/keys |
 | Claude trả `429 rate_limit_error` | Vượt giới hạn tốc độ của tài khoản. SDK tự thử lại 2 lần; nếu vẫn lỗi thì đợi chút, hoặc dùng `MAHILO_LLM_EFFORT=low` / model nhỏ hơn |
 | `WARNING: ... sun.misc.Unsafe ...` hoặc `System::load ... sqlite-jdbc` | Cảnh báo của JDK 24+, không phải lỗi. Bản mới đã tắt chúng cho server; vài dòng đầu do sbt in ra vẫn còn. Dùng JDK 21 để hết hẳn (xem mục 0b) |
