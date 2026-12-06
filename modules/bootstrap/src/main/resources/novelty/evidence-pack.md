@@ -105,8 +105,80 @@ If you cite anything NOT in this pack, mark it [from memory, unverified]. Never 
     to experts, KnowNo (robots asking for help under uncertainty, CoRL 2023) [from pack author's knowledge],
     principal-agent problems, BDI agents, contract net, agent organizations (AAMAS literature).
 
+## E. LLM-era prior art since Electric Elves (2024–2026), added 2026-12-06 after the first session
+The user objected: "Electric Elves is from 2002; surely someone has redone it with LLMs." A targeted search confirmed
+this. All entries below were checked against their arXiv/ACL pages on 2026-12-06. "Preprint" = not peer reviewed.
+
+E1. MPAC: A Multi-Principal Agent Coordination Protocol (Qian, Fang, Li; Univ. Colorado Denver; arXiv 2604.09744,
+    preprint, 2026). Argues MCP and A2A "assume a single controlling principal" and adds a protocol for agents of
+    INDEPENDENT principals sharing state: session coordinator, intent declaration before action, conflicts as
+    structured objects, governance layer that "must always expose an escalation path to a human principal",
+    arbiter escalation. Python + TypeScript reference implementations, 7 live Claude demos (code editing, family
+    trip planning). Evaluation: ONE run, 3 agents (wall-clock 131.8 s vs 27.4 s); the arbiter in the escalation demo
+    was a Claude agent, not a human. No study of WHEN an agent should ask its own human.
+E2. Pan, Lyu, Hou, Chen, He. "Your Agent Acts Differently When You're Around: How User Presence Changes Agent
+    Behavior in Negotiation" (NYU/Stanford; arXiv 2610.36435, preprint, Oct 2026). Agents negotiate on behalf of
+    users against other agents, with vs without an interactive user (framework "Present", 7 games, 8 models).
+    Active user -> ~13.7% higher payout, mostly from an initial consultation; user presence also doubles
+    counterparty-facing misaligned behavior (2.6% -> 5.5%). Compares "user present" vs "absent"; does not study a
+    policy that decides selectively when to consult.
+E3. CalBench (Zou, Yao, She, Hawkins; Stanford; arXiv 2605.09823, preprint, 2026). LLM-era Electric Elves scheduling:
+    N agents each own a private calendar and negotiate shared meetings; measures coordination vs privacy leakage,
+    7 models, 72 tasks, 504 games, CP-SAT oracle. No user in the loop.
+E4. Multi-User Large Language Model Agents (Yang, Zhu, Zhu, Enríquez, Wang, Pentland, Bakker, Pei; arXiv
+    2604.08567, preprint, 2026). Formalizes a "multi-principal decision problem" for ONE agent serving several users;
+    frontier models fail to keep priorities under conflict and leak private information over turns.
+E5. How Should Your Agent Talk to Mine? (Wang, Bibi, Lin, Torr, Gu; AIWILD workshop @ ICML 2026). SharedOS platform,
+    PACT-PAIR (600 tasks) and PACT-Net (25 agents of different users in a simulated startup): cross-boundary
+    agent-to-agent delegation; prompt-level privacy policies hit a ceiling, authors call for platform-level
+    enforcement. Agents act autonomously; no consultation of the owner.
+E6. HiL-Bench: Do Agents Know When to Ask for Help? (Trinh et al., Scale AI; arXiv 2604.09408, preprint, 2026).
+    300 coding/SQL tasks with 1,131 hidden blockers, ask_human() tool, metric Ask-F1 (question precision x blocker
+    recall); large "judgment gap" (e.g. 90.7% with full info vs 39.3% when the model must decide to ask); RL on
+    Ask-F1 helps. SINGLE agent, SINGLE human.
+E7. Act or Escalate? (DosSantos DiSorbo, Ju; Harvard/JHU; arXiv 2604.08588, preprint under review, 2026). One agent
+    decides implement vs escalate to its principal under a cost ratio; implicit thresholds vary 53%->100%, 66% of
+    model-conditions overconfident; SFT reaches the Bayes-optimal policy. Single agent; gives a ready-made
+    cost-based optimal-escalation baseline and evidence that LLM self-assessed confidence is miscalibrated.
+E8. GAIA: General Agency Interaction Architecture for LLM-Human B2B Negotiation (Zhao, Li; Alibaba/CUHK-SZ; arXiv
+    2511.06262, preprint). Principal / LLM Delegate / Counterparty, information-gated progression, authorization
+    boundaries, explicit ESCALATE state with structured payload to the principal. Bilateral only; conceptual, no
+    empirical results.
+E9. Whose Side Is Your Agent On? Multi-Party Principal Loyalty (Li, Shi; arXiv 2606.30383, preprint, 2026).
+    PrincipalBench, 75 items, 13 models: an agent serving one principal against a counterparty leaks or over-refuses;
+    a leak/over-refusal frontier no method crosses.
+E10. Language Agents as Digital Representatives in Collective Decision-Making (Jarrett et al., Google DeepMind;
+    arXiv 2502.09369, 2025). Each human represented by a fine-tuned LLM proxy in consensus finding. No escalation.
+E11. Intelligent AI Delegation (Tomašev, Franklin, Osindero; Google DeepMind; arXiv 2602.11865, 2026). Conceptual
+    framework: delegation chains, "liability firebreaks" that require renewed authority from a human principal,
+    graduated authority by trust. No experiments.
+E12. Levels of Autonomy for AI Agents (Feng, McDonald, Zhang; Univ. Washington; arXiv 2506.12469, Knight First
+    Amendment Institute essay, 2025). Five user roles (operator, collaborator, consultant, approver, observer);
+    names "when should an L3/L4 agent consult the user" as an OPEN question; autonomy certificates. Conceptual.
+E13. Meeting Delegate: Benchmarking LLMs on Attending Meetings on Our Behalf (Hu et al., Microsoft; HCI+NLP workshop
+    at EMNLP 2025, ACL Anthology 2025.hcinlp-1.24). One proxy per person in meetings; active vs cautious engagement.
+E14. AI Delegates with a Dual Focus: Privacy and Strategic Self-Disclosure (Zhang et al., Microsoft/Nanjing; arXiv
+    2409.17642). Delegate converses for its user; 50-person user study; no live consultation of the user.
+E15. Magentic-UI: Towards Human-in-the-loop Agentic Systems (Mozannar et al., Microsoft Research; arXiv 2507.22358,
+    2025). Co-planning, co-tasking, action guards, memory; single user, evaluated with simulated and real users.
+E16. Ask-before-Plan: Proactive Language Agents for Real-World Planning (arXiv 2406.12639; Findings of EMNLP 2024).
+    Agent predicts when to ask clarifying questions before planning. Single user.
+E17. Managing Uncertainty in LLM-based Multi-Agent System Operation (Zhang, Yue, He; arXiv 2602.23005, 2026).
+    Uncertainty lifecycle with an "Escalated" state handing decisions to humans; clinical case study, no numbers.
+E18. Social Dynamics as Critical Vulnerabilities in LLM Collectives (Ko et al., KAIST; ACL 2026 long paper).
+    A representative agent aggregating peer agents is swayed by conformity and rhetoric; no humans.
+
+What the search did NOT find (as of 2026-12-06): an EMPIRICAL study where (a) several humans each own an agent,
+(b) those agents coordinate with each other, and (c) each agent decides SELECTIVELY when to escalate to its OWN
+human, compared against never/always/rule-based escalation on both task quality and human interruption. MPAC (E1)
+has (a)(b) and a governance escalation path but no evaluation of (c); Present (E2) has (a)(b) and user consultation
+but only present-vs-absent; HiL-Bench (E6) and Act-or-Escalate (E7) evaluate (c) for a single agent; CalBench (E3)
+and PACT (E5) have (a)(b) with no human at all. Almost all of these are 2026 preprints: the window is closing.
+
 ## D. Gaps the review flagged (to be challenged)
 - No evaluated study of a peer network where N humans each own an agent and agents coordinate on their behalf with
   LLM-decided escalation to their own human, in a general-purpose framework, with message governance.
+  CHALLENGED by section E: the architecture (per-principal agents + governance + escalation path) is now claimed by
+  MPAC (E1) and GAIA (E8); only the EVALUATED selective-escalation part may remain open.
 - Possible measures: number of human escalations, task quality, expert cognitive load (e.g. NASA-TLX), latency,
   token cost, policy false-block rate; versus "no human", "human approves every step", "single shared human".
