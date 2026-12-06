@@ -9,6 +9,74 @@ Biên bản đầy đủ: [novelty-council/bien-ban-2026-12-05.md](novelty-counc
 > bằng chứng ([`evidence-pack.md`](../modules/bootstrap/src/main/resources/novelty/evidence-pack.md)). Kết luận dưới đây
 > là kết quả rà soát lập luận, không thay cho phản biện của người thật và không phải là số liệu thực nghiệm.
 
+## Cập nhật 06/12/2026: kiểm tra lại prior art thời LLM
+
+**Lý do:** Phuoc phản biện rằng Electric Elves đã có từ 2002 thì chắc chắn đã có hệ thống dùng LLM làm lại ý tưởng
+"mỗi người một agent, các agent tự phối hợp và tự quyết khi nào hỏi người của mình". **Phuoc đúng.** Một vòng tìm kiếm
+có chủ đích (06/12/2026) tìm ra 18 công trình 2024–2026, hầu hết là preprint năm 2026. Danh sách đầy đủ, kèm việc mỗi
+công trình làm và chưa làm, nằm ở mục E của
+[`evidence-pack.md`](../modules/bootstrap/src/main/resources/novelty/evidence-pack.md).
+
+### Những công trình đe doạ trực tiếp nhất
+
+| Công trình | Đã làm | Chưa làm | Hệ quả cho Mahilo |
+|---|---|---|---|
+| [MPAC](https://arxiv.org/abs/2604.09744) (Qian, Fang, Li, preprint 2026) | Giao thức cho agent của **nhiều chủ thể độc lập** cùng làm việc: coordinator, khai báo ý định, xung đột có cấu trúc, tầng governance "phải luôn có đường leo thang lên người" | Chỉ 1 lần chạy benchmark với 3 agent; trọng tài trong demo leo thang là một agent Claude; không nghiên cứu **khi nào** agent nên hỏi người của nó | Kiến trúc "multi-principal + governance + leo thang" **không còn mới** |
+| [GAIA](https://arxiv.org/abs/2511.06262) (Zhao, Li, preprint) | Principal / Delegate / Counterparty, ranh giới uỷ quyền, trạng thái ESCALATE có payload gửi người | Chỉ song phương; là khái niệm, chưa có số liệu | Như trên |
+| [Present](https://arxiv.org/abs/2610.36435) (Pan et al., NYU/Stanford, preprint 10/2026) | Agent đàm phán thay người với agent khác, **có và không có** người dùng tương tác: có người thì payout cao hơn khoảng 13,7%, chủ yếu nhờ lần hỏi ý đầu tiên | So sánh có mặt và vắng mặt, chưa có chính sách chọn lúc nào hỏi | Gần nhất với thí nghiệm C0–C3 của Mahilo |
+| [CalBench](https://arxiv.org/abs/2605.09823) (Stanford, preprint 2026) | Bản LLM của bài toán xếp lịch Electric Elves: mỗi agent giữ lịch riêng, thương lượng cuộc họp, đo rò rỉ thông tin | Không có người trong vòng lặp | Có thể dùng làm bộ kịch bản đánh giá |
+| [HiL-Bench](https://arxiv.org/abs/2604.09408) (Scale AI, preprint 2026) | Đo agent có biết **khi nào hỏi** không (Ask-F1), 300 task | Một agent, một người | Đã có thước đo và benchmark cho "khi nào hỏi" |
+| [Act or Escalate?](https://arxiv.org/abs/2604.08588) (Harvard/JHU, preprint 2026) | Agent chọn tự làm hay leo thang theo tỉ lệ chi phí; LLM thường quá tự tin; SFT đạt chính sách tối ưu Bayes | Một agent | Baseline "leo thang tối ưu theo chi phí" mà reviewer sẽ đòi so sánh |
+
+Các công trình liên quan khác: [Multi-User LLM Agents](https://arxiv.org/abs/2604.08567) (một agent phục vụ nhiều người),
+[How Should Your Agent Talk to Mine?](https://lacuna.tiptreesystems.com/work/how-should-your-agent-talk-to-mine-measuring-the-utilitysecurity-frontier-of/wrk_9b23adb4869d7246ffdc1f664d9c8afd)
+(AIWILD @ ICML 2026, 25 agent của nhiều người trong một startup giả lập), [PrincipalBench](https://arxiv.org/abs/2606.30383),
+[Language Agents as Digital Representatives](https://arxiv.org/abs/2502.09369) (DeepMind),
+[Intelligent AI Delegation](https://arxiv.org/abs/2602.11865) (DeepMind, khái niệm),
+[Levels of Autonomy for AI Agents](https://arxiv.org/abs/2506.12469) (khái niệm),
+[Meeting Delegate](https://aclanthology.org/2025.hcinlp-1.24) (HCI+NLP @ EMNLP 2025),
+[AI Delegates with a Dual Focus](https://arxiv.org/abs/2409.17642), [Magentic-UI](https://arxiv.org/abs/2507.22358),
+[Ask-before-Plan](https://arxiv.org/abs/2406.12639) (Findings of EMNLP 2024),
+[Managing Uncertainty in LLM-based MAS](https://arxiv.org/abs/2602.23005), và bài ACL 2026 của KAIST về
+[agent đại diện bị chi phối bởi động lực xã hội](https://aclanthology.org/2026.acl-long.1756.pdf).
+
+### Hội đồng chạy lại (06/12/2026)
+
+Cùng 13 agent, Gemini thật, đọc evidence pack đã có mục E. Chỉ đủ quota cho **1 vòng** phản biện và **2 bản** hồ sơ:
+v1 được 1 APPROVE, 10 OBJECT; v2 được **8 APPROVE, 3 OBJECT** (ReviewerTwo, PriorArtHunter, CscwResearcher).
+Kết thúc **không có đồng thuận**. Biên bản: [novelty-council/bien-ban-2026-12-06.md](novelty-council/bien-ban-2026-12-06.md).
+
+**Kết luận của hội đồng (hồ sơ v2):**
+
+1. Kiến trúc "mỗi người một agent + đường leo thang lên người" **không còn là điểm mới** (MPAC, GAIA). Interoperability
+   vẫn bị loại (MCP/A2A). "Khi nào hỏi" ở mức một agent cũng đã có (HiL-Bench, Act or Escalate).
+2. Tuyên bố còn lại, hẹp hơn nhiều: **leo thang có nhận thức phối hợp** (coordination-aware selective escalation).
+   Agent quyết định hỏi người của mình dựa trên cả độ chắc chắn của bản thân lẫn **chi phí mà việc hỏi (hoặc không hỏi)
+   gây ra cho các agent và người khác** trong mạng lưới. Mahilo đóng vai nền tảng thí nghiệm, không phải đóng góp.
+3. Baseline phải mạnh: chính sách tối ưu theo chi phí của Act or Escalate và giao thức MPAC, không chỉ "luôn hỏi" và
+   "không bao giờ hỏi".
+4. Bắt buộc có số liệu: nghiên cứu người dùng thật (hội đồng đề xuất tối thiểu 15–20 người) đo NASA-TLX và chi phí
+   gián đoạn của cả hệ thống.
+
+**Phản đối còn lại:** ReviewerTwo cho rằng nếu mỗi agent chỉ hỏi người của chính nó thì đó vẫn là bài toán một agent
+lặp N lần, trừ khi chứng minh được việc leo thang của agent A làm thay đổi chính sách của agent B (cần mô hình toán hoặc
+lý thuyết trò chơi). PriorArtHunter đòi định nghĩa "systemic interruption cost" bằng một hàm mục tiêu cụ thể.
+
+### Đánh giá của mình sau khi kiểm tra lại
+
+- **Tính mới còn lại có, nhưng rất hẹp và đang đóng nhanh.** Chưa tìm thấy nghiên cứu *thực nghiệm* nào đo việc nhiều
+  agent của nhiều người, đang phối hợp với nhau, **mỗi agent tự chọn lúc hỏi người của mình**, so với các chính sách
+  never/always/luật/tối ưu theo chi phí, trên cả chất lượng và mức làm phiền. Nhưng MPAC, Present, CalBench, HiL-Bench
+  đều mới ra trong năm 2026, nên rất có thể sẽ có người làm điều này trước khi Mahilo có số liệu.
+- Phản biện của ReviewerTwo là điểm then chốt: muốn khác "HiL-Bench lặp N lần", thí nghiệm phải có **sự phụ thuộc
+  giữa các principal** (một câu hỏi làm chậm hoặc đổi quyết định của người khác) và đo được hiệu ứng đó.
+- Hồ sơ v2 có lỗi nhỏ: xếp Act or Escalate (E7) vào điều kiện "Autonomous", trong khi E7 là chính sách tự làm *hoặc*
+  leo thang theo chi phí. Mục "kiểm chứng theo EU AI Act" không có trong evidence pack.
+- Cả hội đồng vẫn là các model Gemini flash/lite đọc cùng một gói bằng chứng do mình soạn, nên không thay được reviewer thật.
+
+**Việc cần làm cập nhật:** thêm baseline E7 (tối ưu theo chi phí) và một điều kiện có phụ thuộc giữa các principal vào
+kế hoạch C0–C3; cân nhắc dùng kịch bản kiểu CalBench (xếp lịch nhiều người) vì nó có đáp án tối ưu để chấm điểm.
+
 ## Tóm tắt 3 kết luận
 
 | # | Kết luận | Hệ quả |
@@ -171,4 +239,6 @@ code (`MAHILO_EXAMPLE=devteam`) và hội đồng nghiên cứu (`MAHILO_EXAMPLE
 - [ ] Bộ kịch bản có đáp án đúng để đếm chất lượng và lỗi lọt qua (bắt đầu từ `devteam`).
 - [ ] Chạy mô phỏng và ghi số liệu: chất lượng, số lần hỏi, lỗi lọt qua.
 - [ ] Bổ sung Virtual Lab, ChatRCA, KnowNo vào phần so sánh khi viết bản thảo (ý kiến 1 và 5 của ReviewerTwo).
+- [ ] Đối chiếu trực tiếp với MPAC, GAIA, Present, HiL-Bench và Act or Escalate (mục E của evidence pack) trong phần related work.
+- [ ] Thêm baseline leo thang tối ưu theo chi phí (Act or Escalate) và điều kiện có phụ thuộc giữa các principal.
 - [ ] Bỏ "control plane đa framework" khỏi phần đóng góp của bài báo. Có thể giữ làm một mục kiến trúc phụ.
