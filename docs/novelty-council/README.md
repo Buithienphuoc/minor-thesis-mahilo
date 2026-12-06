@@ -22,3 +22,5 @@ là của agent nào.
 **Giới hạn cần nói rõ khi trích dẫn:** các "chuyên gia" đều là model Gemini cỡ flash/lite, cùng đọc một gói bằng chứng
 (`modules/bootstrap/src/main/resources/novelty/evidence-pack.md`) nên cách chọn bằng chứng trong gói ảnh hưởng tới kết luận.
 Đây là một công cụ rà soát lập luận, không thay cho phản biện của người thật và không phải là thực nghiệm.
+
+Kết luận rút ra từ lần chạy này và việc cần làm tiếp: [../novelty-assessment.md](../novelty-assessment.md).
