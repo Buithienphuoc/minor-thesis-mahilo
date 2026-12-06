@@ -95,6 +95,7 @@ và `Writer`. Đọc chung một gói bằng chứng đã kiểm nguồn, tranh 
 chứng → ký duyệt; hết số bản mà còn OBJECT thì ghi nhận bất đồng. Với LLM thật, mỗi thành viên chạy qua `BoardTurnEngine`
 (một lời gọi LLM mỗi lượt, tự nộp lên bảng). Lần chạy thật đầu tiên: [docs/novelty-council](novelty-council/README.md).
 Hướng dẫn: [user guide, mục 3d](user-guide.md#3d-hội-đồng-thẩm-định-tính-mới-mahilo-có-đủ-mới-để-qua-q1-không).
+**Kết luận và hướng đi tiếp** (bỏ phiếu 10/1, loại "control plane đa framework", thí nghiệm 4 chính sách hỏi người): [novelty-assessment.md](novelty-assessment.md).
 
 ### 2.4 Phòng khám ảo (repo `LangGraphLangChainScalaDemo`) ✅, chưa dùng Mahilo
 
