@@ -22,7 +22,22 @@ final case class OpenAiCompatiblePreset(
 ):
   def model(env: String => Option[String]): String = env("MAHILO_LLM_MODEL").getOrElse(defaultModel)
 
-  def url(env: String => Option[String]): String = env("MAHILO_LLM_BASE_URL").getOrElse(baseUrl)
+  def url(env: String => Option[String]): String =
+    env("MAHILO_LLM_BASE_URL").orElse(ownUrl(env)).getOrElse(baseUrl)
+
+  /** URL riêng của nhà cung cấp này, đọc từ `MAHILO_<TÊN>_BASE_URL` (vd `MAHILO_OLLAMA_BASE_URL`).
+    * Dùng khi trộn nhiều nhà cung cấp: `MAHILO_LLM_BASE_URL` chỉ áp cho `MAHILO_LLM`, còn agent chọn
+    * nhà cung cấp khác (vd `MAHILO_RESEARCH_CS_LLM=ollama` khi `MAHILO_LLM=gemini`) lấy URL ở đây.
+    */
+  def ownUrl(env: String => Option[String]): Option[String] =
+    env(s"MAHILO_${name.toUpperCase}_BASE_URL").map(_.trim).filter(_.nonEmpty)
+
+  /** Model dự phòng của nhà cung cấp này: `MAHILO_<TÊN>_FALLBACK_MODELS`, không có thì `MAHILO_LLM_FALLBACK_MODELS`.
+    * Biến riêng giúp model dự phòng của Gemini không bị đem đi gọi Ollama khi trộn hai nhà cung cấp.
+    */
+  def fallbackModels(env: String => Option[String]): List[String] =
+    env(s"MAHILO_${name.toUpperCase}_FALLBACK_MODELS").orElse(env("MAHILO_LLM_FALLBACK_MODELS"))
+      .toList.flatMap(_.split(",").map(_.trim)).filter(_.nonEmpty)
 
   def apiKey(env: String => Option[String]): Either[String, String] =
     env(keyVar).orElse(keyFallback).toRight(s"Thiếu $keyVar cho MAHILO_LLM=$name. $keyHint")

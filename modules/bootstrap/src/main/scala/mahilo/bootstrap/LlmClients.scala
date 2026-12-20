@@ -47,6 +47,6 @@ object LlmClients:
         Resource.eval(apiKey(provider, env)).map { k =>
           val url = baseUrl.orElse(preset(provider).map(_.baseUrl)).getOrElse(OpenAiCompatiblePreset.OpenAi.baseUrl)
           val gap = env("MAHILO_LLM_MIN_INTERVAL_MS").flatMap(_.toLongOption).getOrElse(0L)
-          val fallbacks = env("MAHILO_LLM_FALLBACK_MODELS").toList.flatMap(_.split(",").map(_.trim)).filter(_.nonEmpty)
+          val fallbacks = preset(provider).fold(List.empty[String])(_.fallbackModels(env))
           OpenAiCompatibleLlmClient(k, model, url, minInterval = scala.concurrent.duration.FiniteDuration(gap, "ms"), fallbackModels = fallbacks)
         }

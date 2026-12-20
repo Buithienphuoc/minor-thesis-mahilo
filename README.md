@@ -74,6 +74,57 @@ Biến môi trường (xem `ServerMain.scala` hoặc [mục 4 của user guide](
 
 Dùng **Claude**: `cp .env.example .env`, đặt `MAHILO_LLM=anthropic` và điền `ANTHROPIC_API_KEY`, rồi chạy `sbt "bootstrap/runMain mahilo.bootstrap.ServerMain"`. Chạy trên Windows: xem [user guide, mục 0b](docs/user-guide.md#0b-chạy-trên-windows-powershell).
 
+## Deploy lên Azure
+
+Mahilo chạy trên **Azure Container Apps** (app `mahilo-web` trong `rg-service-scheduler`, dùng chung environment
+`scheduler-env`, registry và Ollama với các app khác). Image build từ [`Dockerfile`](Dockerfile); GitHub Actions
+([`ci-cd.yml`](.github/workflows/ci-cd.yml)) test, build, push lên ACR và roll out mỗi lần push lên `main`,
+đăng nhập Azure bằng OpenID Connect (không lưu mật khẩu).
+
+**Site:** https://mahilo-web.thankfulwater-c0ff0ffa.japaneast.azurecontainerapps.io/ui/
+
+**Setup một lần** (chủ repo, trong https://shell.azure.com, Bash). Dùng link theo commit sha vì
+`raw.githubusercontent.com` cache vài phút:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Buithienphuoc/minor-thesis-mahilo/<commit-sha>/deploy/azure/setup.sh -o setup-mahilo.sh
+bash setup-mahilo.sh          # hỏi GEMINI_API_KEY (key miễn phí ở https://aistudio.google.com/apikey)
+```
+
+Script in ra `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`: ghi vào khối `env:` của `ci-cd.yml`
+(hoặc đặt làm GitHub Actions variables), merge, workflow sẽ deploy. Khi các giá trị này còn trống, workflow chỉ test
+và build image, không deploy.
+
+**Profile LLM trên Azure** (`MAHILO_EXAMPLE=all`, 17 agent):
+
+| Agent | LLM |
+| --- | --- |
+| dispatcher, plumber, mold_specialist, SalesAgent, MarketingAgent, ProductAgent | Ollama `qwen2.5:1.5b` dùng chung (`http://portfolio-ollama/v1`) |
+| Dev team: Author, BugReviewer, DesignReviewer, SecurityReviewer | Gemini, mỗi người một model (`gemini-3.5-flash`, `gemini-3-flash-preview`...) |
+| Hội đồng nghiên cứu: PI, Physicist, Chemist, Astronomer, ComputerScientist, Skeptic, Engineer | Gemini, mỗi người một model |
+
+Gemini hết quota ngày thì tự chuyển sang `MAHILO_GEMINI_FALLBACK_MODELS`. Không nhập key Gemini thì mọi agent chạy
+bằng Ollama. Câu đầu tiên sau lúc vắng có thể mất 1–2 phút vì Ollama scale về 0.
+
+**Admin token** (để đổi cấu hình trên trang Settings từ máy khác): `grep MAHILO_ADMIN_TOKEN ~/.mahilo-azure.env`
+trong Cloud Shell, hoặc `az containerapp secret show -g rg-service-scheduler -n mahilo-web --secret-name admin-token`.
+Lựa chọn trên trang Settings mất khi container khởi động lại; SQLite cũng vậy (chấp nhận được cho demo).
+
+**Đổi LLM hay bộ agent** không cần build lại:
+
+```bash
+az containerapp update -g rg-service-scheduler -n mahilo-web --set-env-vars MAHILO_EXAMPLE=novelty   # hội đồng 13 agent
+az containerapp update -g rg-service-scheduler -n mahilo-web --set-env-vars MAHILO_LLM=fake          # giả lập
+MAHILO_EXAMPLE=research bash setup-mahilo.sh                                                         # chạy lại script cũng được
+```
+
+Trộn nhà cung cấp: `MAHILO_LLM_BASE_URL` chỉ áp cho `MAHILO_LLM`; agent chọn nhà cung cấp khác (vd
+`MAHILO_RESEARCH_CS_LLM=ollama:qwen2.5:1.5b` khi `MAHILO_LLM=gemini`) lấy URL từ `MAHILO_OLLAMA_BASE_URL`.
+
+**Bảo mật:** `/chat/{agent}` và `/ws/{agent}` mở công khai, ai có link cũng dùng được quota Gemini. Muốn chỉ mình
+truy cập: `az containerapp ingress access-restriction set -g rg-service-scheduler -n mahilo-web --rule-name owner --ip-address <IP>/32 --action Allow`.
+Xoá riêng Mahilo: xem đầu file [`deploy/azure/setup.sh`](deploy/azure/setup.sh).
+
 ## Kiến trúc
 
 ![Sơ đồ Hexagonal Architecture của mahilo-scala](docs/hexagonal-architecture.svg)

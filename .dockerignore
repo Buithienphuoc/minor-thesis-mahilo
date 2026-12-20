@@ -1,0 +1,17 @@
+.git
+.github
+**/target
+project/project
+.bsp
+.idea
+.metals
+.vscode
+.env
+.env.*
+!.env.example
+*.db
+**/__pycache__
+**/.venv
+**/.pytest_cache
+**/*.egg-info
+docs

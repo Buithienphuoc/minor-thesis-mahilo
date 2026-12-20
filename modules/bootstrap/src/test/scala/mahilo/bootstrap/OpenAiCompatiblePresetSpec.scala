@@ -29,6 +29,25 @@ class OpenAiCompatiblePresetSpec extends FunSuite:
     assert(OpenAiCompatiblePreset.OpenAi.apiKey(envOf()).left.exists(_.contains("MAHILO_LLM=ollama")))
   }
 
+  test("MAHILO_<TÊN>_BASE_URL: URL riêng cho từng nhà cung cấp khi trộn Ollama và Gemini") {
+    val env = envOf("MAHILO_OLLAMA_BASE_URL" -> "http://portfolio-ollama/v1")
+    assertEquals(OpenAiCompatiblePreset.Ollama.ownUrl(env), Some("http://portfolio-ollama/v1"))
+    assertEquals(OpenAiCompatiblePreset.Ollama.url(env), "http://portfolio-ollama/v1")
+    assertEquals(OpenAiCompatiblePreset.Gemini.ownUrl(env), None)
+    assertEquals(OpenAiCompatiblePreset.Gemini.url(env), "https://generativelanguage.googleapis.com/v1beta/openai")
+    // MAHILO_LLM_BASE_URL vẫn thắng, vì nó là URL của chính MAHILO_LLM
+    val both = envOf("MAHILO_OLLAMA_BASE_URL" -> "http://a/v1", "MAHILO_LLM_BASE_URL" -> "http://b/v1")
+    assertEquals(OpenAiCompatiblePreset.Ollama.url(both), "http://b/v1")
+  }
+
+  test("model dự phòng riêng từng nhà cung cấp không lẫn sang nhà cung cấp khác") {
+    val env = envOf("MAHILO_GEMINI_FALLBACK_MODELS" -> "gemini-3-flash-preview, gemini-flash-lite-latest")
+    assertEquals(OpenAiCompatiblePreset.Gemini.fallbackModels(env), List("gemini-3-flash-preview", "gemini-flash-lite-latest"))
+    assertEquals(OpenAiCompatiblePreset.Ollama.fallbackModels(env), Nil)
+    val global = envOf("MAHILO_LLM_FALLBACK_MODELS" -> "x,y")
+    assertEquals(OpenAiCompatiblePreset.Ollama.fallbackModels(global), List("x", "y"))
+  }
+
   test("tên provider lạ thì không có preset") {
     assertEquals(OpenAiCompatiblePreset.byName("gpt2"), None)
   }

@@ -38,6 +38,8 @@ import mahilo.domain.AgentName
   *   MAHILO_LLM_EFFORT   (anthropic) low | medium | high | xhigh | max; bỏ trống = mặc định của model
   *   MAHILO_LLM_FALLBACKS (anthropic) true (mặc định) | false: tự chuyển model dự phòng khi Claude từ chối
   *   MAHILO_LLM_BASE_URL đè URL mặc định của preset (vLLM, LM Studio, Ollama ở máy khác...)
+  *   MAHILO_OLLAMA_BASE_URL, MAHILO_GEMINI_BASE_URL, MAHILO_OPENAI_BASE_URL
+  *                       URL riêng từng nhà cung cấp, cho agent dùng nhà cung cấp khác MAHILO_LLM (vd Ollama trên Azure)
   *   MAHILO_DB           file SQLite, mặc định mahilo.db
   *   MAHILO_SECRET_KEY   bật ký HMAC cho phong bì
   *   MAHILO_POLICIES     danh sách policy chuẩn cần bật, vd "anti_loop,message_length"
@@ -65,6 +67,7 @@ import mahilo.domain.AgentName
   *   MAHILO_LLM_MIN_INTERVAL_MS khoảng cách tối thiểu giữa hai lời gọi LLM (giữ dưới giới hạn RPM của gói miễn phí)
   *   MAHILO_DELIVERY_WORKERS  số agent được xử lý tin cùng lúc (mặc định 1: lần lượt từng agent như Mahilo Python)
   *   MAHILO_LLM_FALLBACK_MODELS model dự phòng (cùng nhà cung cấp, cách nhau dấu phẩy) khi model chính quá tải / hết quota
+  *   MAHILO_GEMINI_FALLBACK_MODELS (và MAHILO_<TÊN>_FALLBACK_MODELS) model dự phòng chỉ cho một nhà cung cấp
   *
   * Các biến này cũng đọc được từ file `.env` ở thư mục chạy (xem `DotEnv` và `.env.example`).
   * Trang Settings của giao diện web (http://localhost:PORT/ui/) chỉnh được phần lớn các biến trên;
@@ -183,8 +186,8 @@ object ServerMain extends IOApp:
           Resource.pure((Some(ToolLoopEngine(fake, telemetry)), s"giả lập · $persona"))
         case Some(c) =>
           val m2 = c.model.getOrElse(LlmClients.defaultModel(c.provider))
-          // MAHILO_LLM_BASE_URL chỉ áp cho đúng nhà cung cấp của MAHILO_LLM.
-          val url = if c.provider == provider then baseUrl else None
+          // MAHILO_LLM_BASE_URL chỉ áp cho đúng nhà cung cấp của MAHILO_LLM; nhà cung cấp khác dùng MAHILO_<TÊN>_BASE_URL.
+          val url = if c.provider == provider then baseUrl else LlmClients.preset(c.provider).flatMap(_.ownUrl(env))
           LlmClients.resource(c.provider, m2, url, env).map(cl => (Some(ToolLoopEngine(cl, telemetry)), s"${c.provider} · $m2"))
 
     // ---- Dev team: tác giả + 3 reviewer, mỗi người có thể dùng một LLM riêng ----
