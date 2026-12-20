@@ -145,6 +145,8 @@ lazy val adapterHttp = (project in file("modules/adapter-http"))
 
 // ---------- Composition root: lắp ráp + ví dụ + main ----------
 lazy val bootstrap = (project in file("modules/bootstrap"))
+  // `bootstrap/stage` gom jar vào target/universal/stage/lib cho Docker image (Dockerfile gọi thẳng ServerMain).
+  .enablePlugins(JavaAppPackaging)
   .dependsOn(adapterLocal, adapterLlmOpenAi, adapterLlmAnthropic, adapterSqlite, adapterHttp, adapterLangChain4j, adapterRemoteEngine)
   .settings(
     name := "mahilo-bootstrap",
